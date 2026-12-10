@@ -111,6 +111,7 @@ pub struct OpenTool { pub id: String, pub bash: bool }
 pub struct Subagent {
     pub id: String, pub agent_type: String, pub state: AgentState, pub tool: Option<ToolView>,
     pub started_ms: u64, pub last_event_ms: u64, pub pending: Option<Pending>,
+    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -121,6 +122,8 @@ pub struct Session {
     pub transcript_path: Option<String>, pub tool: Option<ToolView>,
     pub open_tools: Vec<OpenTool>, pub pending: Option<Pending>,
     pub subagents: Vec<Subagent>, pub done_at_ms: Option<u64>, pub error_at_ms: Option<u64>,
+    /// (subagent_type, description) from the parent's spawn calls, waiting for their SubagentStart (FIFO)
+    pub spawn_queue: Vec<(String, String)>,
 }
 
 impl Session {
@@ -213,6 +216,9 @@ impl Default for SnapshotEnv {
 pub struct SubagentView {
     pub id: String, #[serde(rename = "type")] pub kind: String, pub state: AgentState,
     pub tool: Option<ToolView>, pub started_at_ms: u64,
+    /// the task description the parent gave this subagent
+    #[serde(default)]
+    pub label: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]

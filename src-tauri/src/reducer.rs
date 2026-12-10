@@ -120,7 +120,7 @@ fn new_session(h: &Hook, now: u64, adopted: bool) -> Session {
     Session { id: h.session_id.clone(), project: project_of(&cwd), cwd, own: Asleep, pid: None,
         created_ms: None, window: None, adopted, started_ms: now, turn_started_ms: None,
         last_event_ms: now, transcript_path: None, tool: None, open_tools: vec![], pending: None,
-        subagents: vec![], done_at_ms: None, error_at_ms: None }
+        subagents: vec![], done_at_ms: None, error_at_ms: None, spawn_queue: vec![] }
 }
 
 fn notify_for(s: &Session, kind: NotifyKind, sub_idx: Option<usize>, sounds: bool) -> Notify {
@@ -173,10 +173,20 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
     if h.transcript_path.is_some() { s.transcript_path = h.transcript_path.clone(); }
     let mut fx = vec![Effect::Changed];
 
+    if h.event == H::PreToolUse && h.agent_id.is_none() && matches!(h.tool_name.as_deref(), Some("Agent" | "Task")) {
+        let i = h.tool_input.as_ref();
+        let get = |k| i.and_then(|v| v[k].as_str()).unwrap_or_default().trim().to_owned();
+        let desc = get("description");
+        if !desc.is_empty() {
+            if s.spawn_queue.len() >= 16 { s.spawn_queue.remove(0); }
+            s.spawn_queue.push((get("subagent_type"), desc));
+        }
+    }
+
     match h.event {
         H::SessionStart => {
             s.own = Asleep; s.adopted = false; s.turn_started_ms = None; s.tool = None;
-            s.subagents.clear(); s.pending = None; s.open_tools.clear();
+            s.subagents.clear(); s.spawn_queue.clear(); s.pending = None; s.open_tools.clear();
             s.done_at_ms = None; s.error_at_ms = None;
             let w = h.widget.clone().unwrap_or_default();
             s.pid = w.claude_pid; s.created_ms = w.claude_created_ms;
@@ -188,8 +198,11 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
         }
         H::SubagentStart => if let Some(id) = &h.agent_id {
             if !s.subagents.iter().any(|a| &a.id == id) {
-                s.subagents.push(Subagent { id: id.clone(), agent_type: h.agent_type.clone().unwrap_or_default(),
-                    state: Thinking, tool: None, started_ms: now, last_event_ms: now, pending: None });
+                let ty = h.agent_type.clone().unwrap_or_default();
+                let q = &mut s.spawn_queue;
+                let label = q.iter().position(|(t, _)| *t == ty).or(if q.is_empty() { None } else { Some(0) }).map(|i| q.remove(i).1);
+                s.subagents.push(Subagent { id: id.clone(), agent_type: ty,
+                    state: Thinking, tool: None, started_ms: now, last_event_ms: now, pending: None, label });
             }
         },
         H::SubagentStop => if let Some(id) = &h.agent_id { s.subagents.retain(|a| &a.id != id); },
@@ -218,7 +231,7 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
                     // shortcut: events of an unknown subagent only create it when they are activity, so amber is never missed
                     if i.is_none() && matches!(h.event, H::PreToolUse | H::PermissionRequest) {
                         s.subagents.push(Subagent { id: id.clone(), agent_type: h.agent_type.clone().unwrap_or_default(),
-                            state: Thinking, tool: None, started_ms: now, last_event_ms: now, pending: None });
+                            state: Thinking, tool: None, started_ms: now, last_event_ms: now, pending: None, label: None });
                         i = Some(s.subagents.len() - 1);
                     }
                     i.and_then(|i| {
@@ -336,7 +349,7 @@ fn session_view(s: &Session) -> SessionView {
         started_at_ms: s.started_ms, turn_started_at_ms: s.turn_started_ms, last_event_at_ms: s.last_event_ms,
         adopted: s.adopted, can_focus: s.window.is_some(), context_pct: None,
         subagents: s.subagents.iter().map(|a| SubagentView { id: a.id.clone(), kind: a.agent_type.clone(),
-            state: a.state, tool: a.tool.clone(), started_at_ms: a.started_ms }).collect(),
+            state: a.state, tool: a.tool.clone(), started_at_ms: a.started_ms, label: a.label.clone() }).collect(),
     }
 }
 
@@ -668,6 +681,29 @@ mod tests {
         plain(&mut st, "UserPromptSubmit", 100);
         at(&mut st, 1_500);
         assert_eq!(sess(&st, "s1").own, Thinking);
+    }
+    #[test] fn subagents_get_the_description_their_parent_spawned_them_with() {
+        let mut st = started();
+        for (id, d) in [("t1", "Audit the installer"), ("t2", "Write stats tests")] {
+            ev(&mut st, json!({"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Agent","tool_use_id":id,
+                "tool_input":{"description":d,"subagent_type":"general-purpose","prompt":"long"}}), 1);
+        }
+        ev(&mut st, json!({"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Task","tool_use_id":"t3",
+            "tool_input":{"description":"Find usages","subagent_type":"Explore"}}), 1);
+        let start = |st: &mut State, id: &str, ty: &str| ev(st, json!({"hook_event_name":"SubagentStart","session_id":"s1","agent_id":id,"agent_type":ty}), 2);
+        start(&mut st, "a1", "general-purpose");
+        start(&mut st, "a2", "general-purpose");
+        start(&mut st, "a3", "Explore");
+        let l: Vec<_> = sess(&st, "s1").subagents.iter().map(|a| a.label.clone()).collect();
+        assert_eq!(l, [Some("Audit the installer".to_string()), Some("Write stats tests".to_string()), Some("Find usages".to_string())]);
+        // type mismatch falls back to the oldest pending entry; nothing pending gives None
+        ev(&mut st, json!({"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Agent","tool_use_id":"t4","tool_input":{"description":"Odd one","subagent_type":"x"}}), 3);
+        start(&mut st, "a4", "other");
+        start(&mut st, "a5", "other");
+        let s = sess(&st, "s1");
+        assert_eq!(s.subagents[3].label.as_deref(), Some("Odd one"));
+        assert_eq!(s.subagents[4].label, None);
+        assert_eq!(snapshot(&st, 3, &SnapshotEnv::default()).sessions[0].subagents[0].label.as_deref(), Some("Audit the installer"));
     }
     #[test] fn row_tick_amber_never_times_out() {
         let mut st = started();

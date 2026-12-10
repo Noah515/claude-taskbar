@@ -1,7 +1,7 @@
 // Shared types between the Rust core and the UI. model.rs serializes to exactly these shapes (camelCase).
 export type AgentState = 'typing'|'searching'|'running'|'thinking'|'needs-permission'|'done'|'asleep'|'stale'|'error';
 export interface ToolView { name: string; target: string | null }
-export interface SubagentView { id: string; type: string; state: AgentState; tool: ToolView | null; startedAtMs: number }
+export interface SubagentView { id: string; type: string; state: AgentState; tool: ToolView | null; startedAtMs: number; label: string | null }
 export interface SessionView {
   id: string; project: string; cwd: string;
   state: AgentState;
