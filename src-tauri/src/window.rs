@@ -4,7 +4,7 @@
 use crate::model::{SnapshotEnv, Theme};
 use crate::win32::*;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -149,8 +149,22 @@ pub fn init(app: &AppHandle, env_: Arc<Mutex<SnapshotEnv>>, refresh: Box<dyn Fn(
 /// Logical px, from the UI after each layout change.
 pub fn set_width(_app: &AppHandle, logical: u32) { WIDTH.store(logical, SeqCst); place(); }
 
+static CARD_STATS: AtomicBool = AtomicBool::new(false);
+static CARD_GEN: AtomicU32 = AtomicU32::new(0);
+static CARD_PENDING: AtomicBool = AtomicBool::new(false);
+static CARD_BLUR_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
 pub fn show_card(app: &AppHandle, req: &CardRequest) {
-    let win = match app.get_webview_window("card") {
+    let stats = req.kind == "stats";
+    let existing = app.get_webview_window("card");
+    if stats {
+        // second click on the meter closes; a click that just blurred the popover counts as that second click
+        let open = existing.as_ref().map_or(false, |w| w.is_visible().unwrap_or(false)) && CARD_STATS.load(SeqCst);
+        let blurred = matches!(*CARD_BLUR_AT.lock().unwrap(), Some(t) if t.elapsed() < Duration::from_millis(400));
+        if open || blurred { hide_card(app); return; }
+    }
+    let fresh = existing.is_none();
+    let win = match existing {
         Some(w) => w,
         None => {
             let b = tauri::WebviewWindowBuilder::new(app, "card", tauri::WebviewUrl::App("card.html".into()))
@@ -158,25 +172,54 @@ pub fn show_card(app: &AppHandle, req: &CardRequest) {
                 .shadow(false).resizable(false).focused(false).visible(false).additional_browser_args(BROWSER_ARGS)
                 .inner_size(req.width, req.height);
             let Ok(w) = b.build() else { return };
-            no_activate(w.hwnd().map(|h| h.0 as isize).unwrap_or(0));
+            let a = app.clone();
+            w.on_window_event(move |e| {
+                if let tauri::WindowEvent::Focused(false) = e {
+                    if CARD_STATS.load(SeqCst) { *CARD_BLUR_AT.lock().unwrap() = Some(Instant::now()); hide_card(&a); }
+                }
+            });
             w
         }
     };
+    let Ok(hw) = win.hwnd().map(|h| h.0 as isize) else { return };
+    // hide and blank the old content first so the other card's contents never show
+    let _ = win.hide();
+    unsafe {
+        let ex = GetWindowLongPtrW(hw, -20) | TOOLWINDOW;
+        SetWindowLongPtrW(hw, -20, if stats { ex & !NOACTIVATE } else { ex | NOACTIVATE }); // popover takes focus, hover card never does
+    }
     let (s, tb, strip) = (scale(), rect(taskbar()), rect(STRIP.load(SeqCst)));
     let (w, h) = ((req.width as f32 * s) as i32, (req.height as f32 * s) as i32);
     let x = strip.l + (req.anchor_x as f32 * s) as i32;
     let y = tb.t - (MARGIN_LOGICAL * s) as i32 - h;
-    if let Ok(hw) = win.hwnd() { unsafe { SetWindowPos(hw.0 as isize, TOPMOST, x, y, w, h, FLAGS_PLACE); } }
-    let _ = win.show();
+    unsafe { SetWindowPos(hw, TOPMOST, x, y, w, h, FLAGS_PLACE); }
+    CARD_STATS.store(stats, SeqCst);
+    CARD_PENDING.store(true, SeqCst);
+    let gen = CARD_GEN.fetch_add(1, SeqCst) + 1;
     *CARD.lock().unwrap() = Some((req.clone(), Instant::now()));
     let _ = app.emit_to("card", "card", req.clone());
-    // a freshly created page may not be listening yet; it can also call get_card()
+    // a freshly created page may not be listening yet (it can also call get_card()); and never wait forever for card_ready
     let (a, r) = (app.clone(), req.clone());
-    std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(500)); let _ = a.emit_to("card", "card", r); });
+    std::thread::spawn(move || {
+        if fresh { std::thread::sleep(Duration::from_millis(500)); let _ = a.emit_to("card", "card", r); }
+        std::thread::sleep(Duration::from_millis(if fresh { 600 } else { 500 }));
+        if CARD_GEN.load(SeqCst) == gen { card_ready(&a); }
+    });
+}
+
+/// The page has painted the new content: show the window now.
+pub fn card_ready(app: &AppHandle) {
+    if !CARD_PENDING.swap(false, SeqCst) { return; }
+    let Some(win) = app.get_webview_window("card") else { return };
+    let _ = win.show();
+    if CARD_STATS.load(SeqCst) { if let Ok(h) = win.hwnd() { unsafe { SetForegroundWindow(h.0 as isize); } } }
 }
 
 pub fn hide_card(app: &AppHandle) {
+    CARD_PENDING.store(false, SeqCst);
+    CARD_STATS.store(false, SeqCst);
     if let Some(w) = app.get_webview_window("card") { let _ = w.hide(); }
+    let _ = app.emit_to("strip", "card_hidden", ()); // keeps the strip's open flag honest
     if let Some((_, t)) = CARD.lock().unwrap().as_mut() { *t = Instant::now(); }
 }
 

@@ -40,6 +40,8 @@ fn hide_card(app: tauri::AppHandle) { window::hide_card(&app) }
 #[tauri::command]
 fn get_card() -> Option<window::CardRequest> { window::last_card() }
 #[tauri::command]
+fn card_ready(app: tauri::AppHandle) { window::card_ready(&app) }
+#[tauri::command]
 fn get_stats() -> stats::Stats { stats::compute_today() }
 #[tauri::command]
 fn set_sounds(s: State<Shared>, enabled: bool) { let _ = s.core.tx.send(Input::Sounds(enabled)); }
@@ -47,7 +49,7 @@ fn set_sounds(s: State<Shared>, enabled: bool) { let _ = s.core.tx.send(Input::S
 pub fn run() {
     if !crate::win32::single_instance() { return; } // already running: exit quietly
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_snapshot, set_strip_width, focus_session, show_card, hide_card, get_card, get_stats, set_sounds])
+        .invoke_handler(tauri::generate_handler![get_snapshot, set_strip_width, focus_session, show_card, hide_card, get_card, card_ready, get_stats, set_sounds])
         .setup(|app| {
             let cfg = config::load();
             let env = Arc::new(Mutex::new(SnapshotEnv::default()));
