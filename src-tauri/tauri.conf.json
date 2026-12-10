@@ -9,7 +9,7 @@
     "windows": [{
       "label": "strip", "url": "index.html", "title": "claude-taskbar", "width": 360, "height": 48,
       "decorations": false, "transparent": true, "alwaysOnTop": true, "skipTaskbar": true,
-      "resizable": false, "shadow": false, "focus": false, "focusable": false, "additionalBrowserArgs": "--disable-gpu --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection", "visible": false
+      "resizable": false, "shadow": false, "focus": false, "focusable": false, "additionalBrowserArgs": "--disable-gpu --renderer-process-limit=1 --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection", "visible": false
     }],
     "security": { "csp": null }
   },
