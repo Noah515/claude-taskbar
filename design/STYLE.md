@@ -14,8 +14,8 @@ Tokens: `design/tokens.css` (single source). Sprites: `design/sprites/` (made by
 
 **Signature detail:** Pip. Every state is readable from silhouette and one colour, not from a face (the face is 2 px).
 
-## Measured (founder machine, 2026-12-09, `tools/measure_taskbar.ps1`)
-Taskbar 2880x96 physical = **48 logical px at 200% (192 DPI)**. Dark theme. Fill **#232225** (samples #212022-#242326, Mica-like tint varies across the row). Accent D77800. Icon block starts at ~533 logical px, so ~530 px is free on the left here (varies with pinned apps; budget the strip at **<= 440 px**, shrink via "+N" first). **Light theme: not measured** (founder's theme left alone); #F3F3F3 is Windows 11's documented light taskbar tint, to be verified in sprint 1 on a light machine.
+## Measured (my machine, 2026-12-09, `tools/measure_taskbar.ps1`)
+Taskbar 2880x96 physical = **48 logical px at 200% (192 DPI)**. Dark theme. Fill **#232225** (samples #212022-#242326, Mica-like tint varies across the row). Accent D77800. Icon block starts at ~533 logical px, so ~530 px is free on the left here (varies with pinned apps; budget the strip at **<= 440 px**, shrink via "+N" first). **Light theme: not measured** (my's theme left alone); #F3F3F3 is Windows 11's documented light taskbar tint, to be verified in sprint 1 on a light machine.
 
 ## Type
 One family: **Segoe UI Variable** (Small for 11-12 px, Text for 13-14 px), the OS face, so we match the shell. No web font. Sizes: 11 caption (agent name, subtext), 12 strip text and card detail, 13 card body, 14 card title, 20 stats numbers. Weight 600 for numbers and titles, 400 otherwise. **Tabular numerals on every changing number** (`font-variant-numeric: tabular-nums`) so the meter never jitters. Mono (Cascadia Mono, 12 px) only for the tool/file line in the hover card.
@@ -35,7 +35,7 @@ Bright amber on the light bar is only **2.1:1**, so on light the "needs you" sig
 Strip height 48 (fills the taskbar, 4 px safe margin). Main sprite 24x24 (art ~19 px tall); mini 14x14 (art ~10). Integer scaling only: 1x/2x/3x with nearest-neighbour; at 125%/150% DPI render the PNG at 2x then let the OS downscale is NOT allowed: snap to the next integer and crop padding. Radii: 4 (hover wells, chips) and 8 (cards). Spacing unit 4.
 
 ## Strip layout and collapse order (final)
-**Window width = min(440, measured free width)** (lead ruling; the window is sized to its content, no dead gaps wider than ~8 px: CTO). The free width is measured, not assumed: the centred icon strip grows with open apps, so it can fall to ~360.
+**Window width = min(440, measured free width)**(the window is sized to its content, no dead gaps wider than ~8 px). The free width is measured, not assumed: the centred icon strip grows with open apps, so it can fall to ~360.
 Full layout (left-aligned, x=12), widths in logical px:
 1. **Usage meter**, 95 px, one click target: row 1 `42%` (15/600) + `5h`; 3 px bar; row 2 `resets 1h 12m` (11). Amber at 70%, red at 90%. Weekly lives in the tooltip and stats popover.
 2. 16 px gap.
@@ -59,7 +59,7 @@ Both open **above** the taskbar, left-aligned to their anchor, 8 px gap, 150 ms 
 
 ## States, frames, fps (reconciled with PRODUCT.md section 2: 9 states + a sweat overlay)
 Sprites in `sprites/<state>.png`, horizontal strips, 24x24 frames; machine-readable in `sprites/states.json`.
-| PM state | sprite file | frames @ fps | what you see |
+| state | sprite file | frames @ fps | what you see |
 |---|---|---|---|
 | 1 working-edit | typing | 4 @ 8 | sits at a keyboard, hands alternate |
 | 2 working-search | searching | 4 @ 4 | magnifier bobs, eyes follow |
@@ -71,14 +71,14 @@ Sprites in `sprites/<state>.png`, horizontal strips, 24x24 frames; machine-reada
 | 8 stale | stale | 1 @ 1 | grey, still, "?" |
 | 9 error | error | 2 @ 2 | X eyes, droop; brief, then asleep |
 | overlay (usage >= 85%) | overlay-sweat | 4 @ 3 | a drop falling beside the head, drawn over typing/searching/running/thinking only (never over amber, done or asleep: CTO/PM) |
-Dropped from my first pass: `idle` (PM maps nothing to it) and `sweating` as a state (now the overlay; the shiver and wide-eyes are gone). **Error look (Design's call):** no red on the strip (red means usage >90%); X eyes plus a droop, deliberately dull. Priority and timers are the PM's, unchanged.
+Dropped from my first pass: `idle` and `sweating` as a state (now the overlay; the shiver and wide-eyes are gone). **Error look (Design's call):** no red on the strip (red means usage >90%); X eyes plus a droop, deliberately dull. Priority and timers are the PM's, unchanged.
 Minis (14x14; max 4 per session): asleep 2@2, working 2@4 (typing/searching/running look the same at 14 px), thinking 3@3, needs-permission 2@5, done 2@6. No mini overlay or stale: a stale/error parent shows its own pose, children use the nearest mini.
 
 ## Motion rules
 - Nothing moves when nothing runs (asleep animates at 2 fps; with zero agents nothing is drawn). Cap everything at 8 fps; animate with sprite steps, no easing, no scaling or glow.
 - **Only needs-permission may draw the eye**: fastest-reading wave plus the chip. Done cheers once for 10 s then sleeps. No attention-pulsing on usage.
 - State changes swap instantly (no crossfade; at 24 px it just blurs). Cards: 150 ms ease-out. Honour "reduce motion" (Windows animation effects off): freeze on frame 0, still show the amber chip.
-- Pause all animation when the taskbar is hidden or the display is off (CTO: saves idle CPU).
+- Pause all animation when the taskbar is hidden or the display is off (saves idle CPU).
 
 ## Sound and toast copy
 Plain, specific, no emoji. **Sounds** is one tray toggle covering both chimes, default ON (permission chime louder than the done chime). Chime/toast gating is the PM's (window not foreground; done only if the turn took >= 10 s).
@@ -90,7 +90,7 @@ Plain, specific, no emoji. **Sounds** is one tray toggle covering both chimes, d
 - Stale tooltip: `No signal from this session for 4 min`. Window not found: `Window not found`.
 - Tray menu (see mockup): `Sounds` (on/off), `Start with Windows` (on/off), divider, `Uninstall hooks`, `Quit`.
 
-## Build constraints agreed with the CTO (answers to my Q1-Q4)
+## Build constraints
 1. No click-through inside the strip (Tauri's is all-or-nothing): the strip window is sized to its content width. Hover card and stats popover live in a **second, lazily created transparent window above the bar**; if that costs more than ~10 MB RAM the CTO may instead grow the strip window upward while a card is open.
 2. DPI: `s = max(1, round(devicePixelRatio))`; sprite CSS size = 24*s/dpr, `image-rendering: pixelated`, crop never resample. At 125% sprites are 24 device px (slightly small), 150% 48. Verify 100/125/150 in the first build task.
 3. Theme: Rust reads `SystemUsesLightTheme` and watches it, pushes a `theme` event; frontend sets `data-theme` (tokens.css). Fixed token colours, no tint sampling; an accent-coloured taskbar is untested.

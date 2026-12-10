@@ -70,7 +70,7 @@ h2 span{font-weight:400;color:#8a8a92;margin-left:8px}
 .stats .ft{margin-top:10px;display:flex;justify-content:space-between;color:var(--text-2);font-size:12px}
 </style></head><body>
 <h1>claude-taskbar: strip mockup</h1>
-<p class="note">Real size = 1 CSS px per logical px (the founder's taskbar is 48 logical px, 96 physical at 200%). Top pair: real size (the left 640 px of the taskbar). Below: the same strip at 3x. Sprites are the real PNGs from design/sprites/, animated with steps() at the fps in states.json. Light theme colours are derived, not measured.</p>
+<p class="note">Real size = 1 CSS px per logical px (my taskbar is 48 logical px, 96 physical at 200%). Top pair: real size (the left 640 px of the taskbar). Below: the same strip at 3x. Sprites are the real PNGs from design/sprites/, animated with steps() at the fps in states.json. Light theme colours are derived, not measured.</p>
 <div id="out"></div>
 <script>
 const SP={asleep:[4,2],idle:[4,1],thinking:[4,3],typing:[4,8],searching:[4,4],running:[4,8],'needs-permission':[4,5],done:[4,6],sweating:[4,3],error:[2,2],stale:[1,1]};
@@ -105,7 +105,7 @@ const adopted=`<div class="hd"><b>scratch</b><span class="st">thinking</span></d
  <div class="tool">Bash npm test</div><div class="meta">started before widget &middot; elapsed unknown</div>
  <div class="hint">Click to look for this terminal (best effort)</div>`;
 const SC=[
- ['0 agents','Meter plus one sleeping sprite so it never looks broken (PM). Hover: No Claude Code sessions running.',{agents:[ag('no sessions','asleep')]}],
+ ['0 agents','Meter plus one sleeping sprite so it never looks broken. Hover: No Claude Code sessions running.',{agents:[ag('no sessions','asleep')]}],
  ['1 working + 2 subagents','Typing. Minis are the subagents (searching, running).',{agents:[AG('api-server','typing',['working','working'])]}],
  ['1 needs permission','Amber chip on the name, wave, chime. Other agent keeps working.',{agents:[AG('api-server','needs-permission',[],'need'),AG('dotfiles','searching',['working'])]}],
  ['6 sessions, "+N"','Five shown (most urgent first; the amber dot on web-app = a subagent needs you), the rest folded into +1; up to 4 minis per session. Usage at 78% turns amber.',{u1:[78,'0h 41m'],agents:[AG('api-server','needs-permission',[],'need'),AG('web-app','running',['working','working','working'],'sub'),AG('dotfiles','thinking'),AG('pcb-notes','done'),AG('scratch','asleep')],more:1}],

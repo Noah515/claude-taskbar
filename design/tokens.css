@@ -1,4 +1,4 @@
-/* Single source of design tokens. Dark values measured from the founder's taskbar (2026-12-09, 200% DPI);
+/* Single source of design tokens. Dark values measured from my taskbar (2026-12-09, 200% DPI);
    light values are derived from Windows 11's documented light taskbar and are UNMEASURED. */
 :root, [data-theme="dark"] {
   --bar: #232225;            /* measured taskbar fill (range #212022-#242326 across the row) */
