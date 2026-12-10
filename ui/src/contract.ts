@@ -19,6 +19,7 @@ export interface UsageView {
   reason: null | 'no-token' | 'expired' | 'rate-limited' | 'network' | 'bad-response';
   fiveHour: UsageWindow | null; sevenDay: UsageWindow | null;
   fetchedAtMs: number | null; nextPollAtMs: number | null;
+  fiveHourFullAtMs: number | null; // forecast: when the 5h limit is reached at the current pace, null = no forecast
 }
 export interface Snapshot {
   v: 1; seq: number;
@@ -37,6 +38,8 @@ export interface Stats {
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
   estCostUsd: number; hourly: number[]; busiestHour: number | null; streakDays: number;
   unpricedModels: string[]; priceTableVersion: string;
+  bySession: Record<string, { tokens: number; estCostUsd: number; messages: number }>; // running totals per session id
+  computing: boolean; // true until the first scan finishes (numbers are empty)
 }
 // Commands (invoke): get_snapshot() -> Snapshot | null; get_card() -> CardRequest | null; set_strip_width({width}); focus_session({sessionId}) -> FocusResult;
 // show_card({req}) ; hide_card(); get_stats() -> Stats; set_sounds({enabled}).  Events: 'snapshot' (Snapshot), 'card' (CardRequest).
