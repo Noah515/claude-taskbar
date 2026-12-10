@@ -1,4 +1,4 @@
-//! Plan-usage poller. The only outbound network call in the app.
+﻿//! Plan-usage poller. The only outbound network call in the app.
 //! The OAuth access token is read from ~/.claude/.credentials.json right before each request, held in a
 //! local variable for that request, and never logged, stored, copied or refreshed.
 use crate::model::*;
@@ -9,7 +9,7 @@ use std::sync::{atomic::{AtomicBool, Ordering}, mpsc::Sender, Arc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
-const ACTIVE_MS: u64 = 4 * 60_000;
+const ACTIVE_MS: u64 = 2 * 60_000;
 const IDLE_MS: u64 = 15 * 60_000;
 const BACKOFF_BASE_MS: u64 = 60_000;
 const BACKOFF_MAX_MS: u64 = 30 * 60_000;
@@ -236,7 +236,7 @@ mod tests {
         assert_eq!(parse_rfc3339_ms("2026-12-09T12:00:00"), None);
     }
     #[test] fn schedule_and_backoff() {
-        assert_eq!(delay_ms(true, 0, None), 240_000);
+        assert_eq!(delay_ms(true, 0, None), 120_000);
         assert_eq!(delay_ms(false, 0, None), 900_000);
         assert_eq!(delay_ms(true, 1, None), 120_000);
         assert_eq!(delay_ms(true, 2, None), 240_000);

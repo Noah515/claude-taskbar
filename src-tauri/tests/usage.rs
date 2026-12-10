@@ -1,4 +1,4 @@
-//! Usage poller against a local fake endpoint and a fake credentials file (no real token, no real network).
+﻿//! Usage poller against a local fake endpoint and a fake credentials file (no real token, no real network).
 use claude_taskbar::model::*;
 use claude_taskbar::usage::poll;
 use std::io::{Read, Write};
@@ -43,7 +43,7 @@ fn success_sends_the_expected_request_and_fills_the_view() {
     let req = req.recv().unwrap().to_ascii_lowercase();
     assert!(req.contains("authorization: bearer fake-token-for-tests") && req.contains("anthropic-beta: oauth-2025-04-20"));
     assert!(!req.contains("never-read") && !req.contains("secret"), "only the access token is used");
-    assert_eq!((v.status, v.reason, failures, delay), (UsageStatus::Ok, None, 0, 240_000));
+    assert_eq!((v.status, v.reason, failures, delay), (UsageStatus::Ok, None, 0, 120_000));
     assert_eq!((v.five_hour.unwrap().pct, v.seven_day.unwrap().pct), (61, 23));
     assert_eq!(v.fetched_at_ms, Some(NOW));
 }
