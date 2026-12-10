@@ -1,0 +1,18 @@
+{
+  "alwaysThinkingEnabled": true,
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "\"C:\\old\\place\\claude-taskbar.exe\" --hook", "timeout": 2 } ] },
+      { "hooks": [ { "type": "command", "command": "echo hello" } ] }
+    ],
+    "Stop": [
+      { "hooks": [
+        { "type": "command", "command": "echo mine" },
+        { "type": "http", "url": "http://127.0.0.1:47123/h/00000000000000000000000000000000", "timeout": 2 }
+      ] }
+    ],
+    "SessionEnd": [
+      { "hooks": [ { "type": "http", "url": "http://127.0.0.1:47123/h/00000000000000000000000000000000", "timeout": 2 } ] }
+    ]
+  }
+}

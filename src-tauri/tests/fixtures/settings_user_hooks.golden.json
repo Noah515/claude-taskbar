@@ -1,0 +1,190 @@
+{
+	"theme": "dark",
+	"hooks": {
+		"PreToolUse": [
+			{
+				"matcher": "Bash",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node check.js",
+						"timeout": 5
+					}
+				]
+			},
+			{
+				"matcher": "*",
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"Stop": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "echo done"
+					}
+				]
+			},
+			{
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"SessionStart": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "python banner.py"
+					}
+				]
+			},
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "\"C:\\Users\\test\\AppData\\Local\\claude-taskbar\\claude-taskbar.exe\" --hook",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"PostToolUse": [
+			{
+				"matcher": "Edit|Write",
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://localhost:9000/audit"
+					}
+				]
+			},
+			{
+				"matcher": "*",
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"UserPromptSubmit": [
+			{
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"PostToolUseFailure": [
+			{
+				"matcher": "*",
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"PermissionRequest": [
+			{
+				"matcher": "*",
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"PermissionDenied": [
+			{
+				"matcher": "*",
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"Notification": [
+			{
+				"matcher": "*",
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"SubagentStart": [
+			{
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"SubagentStop": [
+			{
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"StopFailure": [
+			{
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"SessionEnd": [
+			{
+				"hooks": [
+					{
+						"type": "http",
+						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
+						"timeout": 2
+					}
+				]
+			}
+		]
+	},
+	"includeCoAuthoredBy": false
+}

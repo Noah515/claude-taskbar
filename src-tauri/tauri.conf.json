@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "claude-taskbar",
+  "version": "0.1.0",
+  "identifier": "dev.claudetaskbar.widget",
+  "build": { "frontendDist": "../ui/dist" },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [{
+      "label": "strip", "url": "index.html", "title": "claude-taskbar", "width": 360, "height": 48,
+      "decorations": false, "transparent": true, "alwaysOnTop": true, "skipTaskbar": true,
+      "resizable": false, "shadow": false, "focus": false, "focusable": false, "visible": false
+    }],
+    "security": { "csp": null }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico"] }
+}

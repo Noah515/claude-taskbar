@@ -1,0 +1,1 @@
+{ "version": "unset", "unit": "usd_per_million_tokens", "default": { "input": 0, "output": 0, "cache_read": 0, "cache_write_5m": 0, "cache_write_1h": 0 }, "models": {} }

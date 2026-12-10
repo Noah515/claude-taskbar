@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "strip and card windows",
+  "windows": ["strip", "card"],
+  "permissions": ["core:default"]
+}

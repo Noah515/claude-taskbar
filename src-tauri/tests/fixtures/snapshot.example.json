@@ -1,0 +1,17 @@
+{
+  "v": 1, "seq": 7,
+  "sessions": [
+    { "id": "s-1", "project": "api-server", "cwd": "C:/Users/dev/projects/api-server",
+      "state": "needs-permission", "ownState": "thinking", "childNeedsYou": false, "needsInput": false,
+      "tool": { "name": "Bash", "target": "npm test" },
+      "pending": { "toolName": "Bash", "target": "npm test" },
+      "startedAtMs": 1796800000000, "turnStartedAtMs": 1796800060000, "lastEventAtMs": 1796800120000,
+      "adopted": false, "canFocus": true, "contextPct": null,
+      "subagents": [ { "id": "a-9", "type": "Explore", "state": "searching", "tool": { "name": "Grep", "target": "usage" }, "startedAtMs": 1796800100000 } ] }
+  ],
+  "usage": { "status": "ok", "reason": null,
+    "fiveHour": { "pct": 42, "precise": 42.3, "resetsAtMs": 1796804320000 },
+    "sevenDay": { "pct": 18, "precise": 18.4, "resetsAtMs": 1797100000000 },
+    "fetchedAtMs": 1796800110000, "nextPollAtMs": 1796800350000 },
+  "sweat": false, "sounds": true, "theme": "dark", "visible": true, "budgetPx": 440, "dpr": 2
+}
