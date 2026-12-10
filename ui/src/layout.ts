@@ -30,9 +30,8 @@ const METER = 95, METER_COMPACT = 52, PAD = 12, GAP = 16, SLOT_GAP = 4, MORE = 3
 export const folds = (miniCount: number, foldMinis: boolean) => foldMinis && miniCount >= 2;
 function slotWidth(s: { id: string; chip: boolean; miniCount: number }, hideNames: boolean, foldMinis: boolean) {
   if (!s.id) return 34; // empty state: sprite only
-  if (!hideNames) return 58;
   const minis = s.miniCount === 0 ? 0 : folds(s.miniCount, foldMinis) ? BADGE : s.miniCount === 1 ? 14 : 26;
-  return Math.max(8 + 24 + minis, s.chip ? 58 : 0);
+  return 8 + 24 + minis;
 }
 
 /** Estimated hover card height in px (the window is sized from this; the card page is fixed-width). */
@@ -51,7 +50,7 @@ export function buildLayout(snap: Snapshot, prev: string[] = []): Layout {
   });
   const empty: Slot = { id: '', project: '', state: 'asleep', chip: false, minis: [], miniCount: 0, childDot: false, sweat: false, width: 58 };
   const all = sorted.length ? sorted.map(toSlot) : [empty];
-  const lv = [[false, false, false], [true, false, false], [true, true, false], [true, true, true]];
+  const lv = [[true, false, false], [true, false, false], [true, true, false], [true, true, true]]; // names never shown under sprites
   let shown = Math.min(MAX_SLOTS, all.length);
   for (let step = 0; ; step++) {
     const [hideNames, foldMinis, hideReset] = lv[Math.min(step, 3)];

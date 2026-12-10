@@ -40,7 +40,7 @@ describe('layout', () => {
     const sub = [one, { ...one, id: 'y' }];
     const ss = ['a', 'b', 'c', 'd', 'e'].map(i => sess(i, 'typing', 0, sub));
     const L = (b: number) => buildLayout(withSessions(ss, b));
-    expect(L(1000)).toMatchObject({ hideNames: false, foldMinis: false, hideReset: false });
+    expect(L(1000)).toMatchObject({ hideNames: true, foldMinis: false, hideReset: false });
     expect(L(420)).toMatchObject({ foldMinis: true, hideReset: true });
     expect(L(420).slots).toHaveLength(5);
     const tiny = L(250);

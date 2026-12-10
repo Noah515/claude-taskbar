@@ -29,7 +29,7 @@ function slotHtml(s: Slot, o: { hideNames: boolean; foldMinis: boolean; dpr: num
   const sweat = s.sweat ? sprite('overlay-sweat', 24, o.dpr, 'ov') : '';
   const dot = s.childDot ? '<i class="dot"></i>' : '';
   const minis = !s.miniCount ? '' : folds(s.miniCount, o.foldMinis) ? `<span class="badge" title="${s.miniCount} subagents">${mini('working', o.dpr)}${s.miniCount}</span>` : `<div class="minis">${s.minis.map(k => mini(k, o.dpr)).join('')}</div>`;
-  const name = !s.id || (o.hideNames && !s.chip) ? '' : `<div class="nm">${esc(s.project)}</div>`;
+  const name = ''; // no caption under sprites: project names live in the hover card
   return `<div class="ag${s.chip ? ' need' : ''}" style="width:${s.width}px" data-id="${esc(s.id)}"${s.id ? '' : ' title="No Claude Code sessions running"'}><div class="row1"><div class="pw">${sprite(s.state, 24, o.dpr)}${sweat}${dot}</div>${minis}</div>${name}</div>`;
 }
 
