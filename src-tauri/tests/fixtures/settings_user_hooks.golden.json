@@ -17,8 +17,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -36,8 +39,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -76,8 +82,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -87,8 +96,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -99,8 +111,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -111,8 +126,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -123,8 +141,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -135,8 +156,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -146,8 +170,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -157,8 +184,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -168,8 +198,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}
@@ -179,8 +212,11 @@
 				"hooks": [
 					{
 						"type": "http",
-						"url": "http://127.0.0.1:47800/h/9f2c1a7e5b3d48f0a6c2e19b7d405e83",
-						"timeout": 2
+						"url": "http://127.0.0.1:47800/h",
+						"timeout": 2,
+						"headers": {
+							"X-Taskbar-Token": "9f2c1a7e5b3d48f0a6c2e19b7d405e83"
+						}
 					}
 				]
 			}

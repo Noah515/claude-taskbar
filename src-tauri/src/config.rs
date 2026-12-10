@@ -42,14 +42,24 @@ pub fn save(c: &Config) -> std::io::Result<()> {
     write_atomic(&dir().join("config.json"), &serde_json::to_vec_pretty(c)?)
 }
 
-/// Missing or unreadable file => defaults; a missing/invalid token is generated and saved.
-pub fn load() -> Config {
-    let mut c: Config = std::fs::read(dir().join("config.json")).ok()
+fn valid_token(t: &str) -> bool {
+    t.len() == 32 && t.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Missing or unreadable file => defaults. The token is stable: config.json wins, then the token the last
+/// run published in endpoint.json (so a lost config does not orphan installed hooks), and only then a new one.
+pub fn load() -> Config { load_in(&dir()) }
+
+fn load_in(dir: &std::path::Path) -> Config {
+    let mut c: Config = std::fs::read(dir.join("config.json")).ok()
         .and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let valid = c.token.len() == 32 && c.token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-    if !valid {
-        c.token = random_hex32();
-        let _ = save(&c);
+    if !valid_token(&c.token) {
+        let old = std::fs::read(dir.join("endpoint.json")).ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|v| v["token"].as_str().map(str::to_owned))
+            .filter(|t| valid_token(t));
+        c.token = old.unwrap_or_else(random_hex32);
+        let _ = write_atomic(&dir.join("config.json"), &serde_json::to_vec_pretty(&c).unwrap_or_default());
     }
     c
 }
@@ -61,6 +71,18 @@ mod tests {
         let t = random_hex32();
         assert!(t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
         assert_ne!(t, random_hex32());
+    }
+    #[test] fn token_survives_a_lost_config_via_endpoint_json_and_never_rotates() {
+        let d = std::env::temp_dir().join(format!("ct-cfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let first = load_in(&d).token;
+        assert_eq!(load_in(&d).token, first, "stable across loads");
+        std::fs::remove_file(d.join("config.json")).unwrap();
+        std::fs::write(d.join("endpoint.json"), format!(r#"{{"port":1,"token":"{first}","pid":1}}"#)).unwrap();
+        assert_eq!(load_in(&d).token, first, "recovered from endpoint.json");
+        std::fs::write(d.join("config.json"), b"{ broken").unwrap();
+        assert_eq!(load_in(&d).token, first, "corrupt config does not rotate it either");
     }
     #[test] fn defaults_fill_missing_keys() {
         let c: Config = serde_json::from_str(r#"{"sounds":false}"#).unwrap();

@@ -10,6 +10,7 @@ const DONE_HOLD_MS: u64 = 10_000;
 const SUB_QUIET_MS: u64 = 5 * 60_000;
 const ADOPTED_STALE_MS: u64 = 30 * 60_000;
 const SWEAT_FRESH_MS: u64 = 15 * 60_000;
+const ENDED_MEMORY_MS: u64 = 60_000;
 
 pub fn category(tool: &str) -> AgentState {
     match tool {
@@ -122,7 +123,7 @@ fn new_session(h: &Hook, now: u64, adopted: bool) -> Session {
         subagents: vec![], done_at_ms: None, error_at_ms: None }
 }
 
-fn notify_for(s: &Session, kind: NotifyKind, sub_idx: Option<usize>) -> Notify {
+fn notify_for(s: &Session, kind: NotifyKind, sub_idx: Option<usize>, sounds: bool) -> Notify {
     let pending = match sub_idx { Some(i) => s.subagents[i].pending.as_ref(), None => s.pending.as_ref() };
     let body = match kind {
         NotifyKind::Permission => match pending.and_then(|p| p.tool_name.as_ref().map(|n| (n, target(&p.input)))) {
@@ -134,17 +135,36 @@ fn notify_for(s: &Session, kind: NotifyKind, sub_idx: Option<usize>) -> Notify {
         NotifyKind::Done => String::new(),
     };
     Notify { kind, session_id: s.id.clone(), title: format!("{} needs you", s.project), body,
-        turn_ms: 0, subagent: sub_idx.is_some() }
+        turn_ms: 0, subagent: sub_idx.is_some(), sounds, hwnd: s.window.map(|w| w.hwnd) }
+}
+
+/// A session we never saw start is only adopted by events that show it is alive and mid-work.
+fn adopts(h: &Hook) -> bool {
+    match h.event {
+        H::UserPromptSubmit | H::PreToolUse | H::PostToolUse | H::PostToolUseFailure | H::PermissionRequest
+        | H::PermissionDenied | H::SubagentStart => true,
+        H::Notification => matches!(h.notification_type.as_deref(), Some("permission_prompt" | "elicitation_dialog" | "agent_needs_input")),
+        _ => false,
+    }
 }
 
 fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
+    st.ended.retain(|(_, t)| now.saturating_sub(*t) < ENDED_MEMORY_MS);
     if h.event == H::SessionEnd {
         let n = st.sessions.len();
         st.sessions.retain(|s| s.id != h.session_id);
+        st.ended.push((h.session_id.clone(), now));
         return if st.sessions.len() != n { vec![Effect::Changed] } else { vec![] };
     }
+    if h.event == H::SessionStart {
+        st.ended.retain(|(id, _)| *id != h.session_id);
+    } else if st.ended.iter().any(|(id, _)| *id == h.session_id) {
+        return vec![]; // late event from a session that already ended
+    }
+    let sounds = st.sounds;
     let idx = match st.sessions.iter().position(|s| s.id == h.session_id) {
         Some(i) => i,
+        None if h.event != H::SessionStart && !adopts(&h) => return vec![],
         None => { st.sessions.push(new_session(&h, now, h.event != H::SessionStart)); st.sessions.len() - 1 }
     };
     let s = &mut st.sessions[idx];
@@ -180,7 +200,7 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
                 let turn_ms = now.saturating_sub(s.turn_started_ms.unwrap_or(now));
                 fx.push(Effect::Notify(Notify { kind: NotifyKind::Done, session_id: s.id.clone(),
                     title: format!("{} finished", s.project), body: format!("Took {}", fmt_dur(turn_ms)),
-                    turn_ms, subagent: false }));
+                    turn_ms, subagent: false, sounds, hwnd: s.window.map(|w| w.hwnd) }));
             }
         }
         H::StopFailure => { s.own = Error; s.error_at_ms = Some(now); }
@@ -209,7 +229,7 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
                     })
                 }
             };
-            if let Some((k, sub)) = kind { fx.push(Effect::Notify(notify_for(s, k, sub))); }
+            if let Some((k, sub)) = kind { fx.push(Effect::Notify(notify_for(s, k, sub, sounds))); }
         }
     }
     fx
@@ -324,6 +344,29 @@ mod tests {
         reduce(st, Input::Tick(f), now)
     }
 
+    #[test] fn row_late_events_after_session_end_are_ignored_for_a_minute() {
+        let mut st = started();
+        plain(&mut st, "SessionEnd", 1_000);
+        for late in ["Stop", "PostToolUse", "SubagentStop", "UserPromptSubmit"] {
+            assert!(plain(&mut st, late, 2_000).is_empty(), "{late}");
+        }
+        assert!(st.sessions.is_empty(), "no ghost");
+        plain(&mut st, "UserPromptSubmit", 62_000);
+        assert_eq!(st.sessions.len(), 1, "adopted again after 60 s");
+        let mut st = started();
+        plain(&mut st, "SessionEnd", 1_000);
+        ev(&mut st, json!({"hook_event_name":"SessionStart","session_id":"s1"}), 2_000);
+        plain(&mut st, "UserPromptSubmit", 3_000);
+        assert_eq!(sess(&st, "s1").own, Thinking, "resumed id after a new SessionStart");
+    }
+    #[test] fn row_closing_events_never_create_a_session() {
+        let mut st = State::default();
+        for name in ["Stop", "StopFailure", "SubagentStop", "SessionEnd"] {
+            assert!(ev(&mut st, json!({"hook_event_name":name,"session_id":"zz"}), 1).is_empty(), "{name}");
+        }
+        ev(&mut st, json!({"hook_event_name":"Notification","session_id":"zz","notification_type":"idle_prompt"}), 2);
+        assert!(st.sessions.is_empty());
+    }
     #[test] fn row_unknown_session_is_adopted() {
         let mut st = State::default();
         ev(&mut st, json!({"hook_event_name":"UserPromptSubmit","session_id":"x","cwd":"C:\\a\\proj\\"}), 5);

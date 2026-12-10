@@ -34,16 +34,23 @@ pub fn process_created_ms(pid: u32) -> Option<u64> {
 #[cfg(not(windows))]
 pub fn process_created_ms(_pid: u32) -> Option<u64> { None }
 
-pub fn gather(state: &State) -> Facts {
+/// What the tick needs to know about one session; copied out so the probing can run off the state thread.
+pub struct Probe { pub id: String, pub pid: Option<u32>, pub created_ms: Option<u64>, pub transcript: Option<String> }
+
+pub fn probes(state: &State) -> Vec<Probe> {
+    state.sessions.iter().map(|s| Probe { id: s.id.clone(), pid: s.pid, created_ms: s.created_ms, transcript: s.transcript_path.clone() }).collect()
+}
+
+pub fn gather(probes: &[Probe]) -> Facts {
     let mut f = Facts::default();
-    for s in &state.sessions {
+    for s in probes {
         let pid_alive = s.pid.map(|pid| match (process_created_ms(pid), s.created_ms) {
             (None, _) => false,
             // creation times differ => the PID was reused by another process
             (Some(now), Some(then)) => now.abs_diff(then) < 2_000,
             (Some(_), None) => true,
         });
-        let transcript_mtime_ms = s.transcript_path.as_ref()
+        let transcript_mtime_ms = s.transcript.as_ref()
             .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())
             .and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
         f.sessions.insert(s.id.clone(), SessionFacts { pid_alive, transcript_mtime_ms });

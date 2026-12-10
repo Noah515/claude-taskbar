@@ -39,7 +39,9 @@ fn desired(event: &str, plan: &InstallPlan) -> (Option<&'static str>, Value) {
         return (None, json!({ "type": "command", "command": cmd, "timeout": 2 }));
     }
     let matcher = HTTP_EVENTS.iter().find(|e| e.0 == event).and_then(|e| e.1.then_some("*"));
-    (matcher, json!({ "type": "http", "url": format!("http://127.0.0.1:{}/h/{}", plan.port, plan.token), "timeout": 2 }))
+    // token in a header, not the URL: Claude Code prints the URL when a hook fails
+    (matcher, json!({ "type": "http", "url": format!("http://127.0.0.1:{}/h", plan.port), "timeout": 2,
+        "headers": { "X-Taskbar-Token": plan.token } }))
 }
 
 fn all_events() -> impl Iterator<Item = &'static str> {
@@ -50,13 +52,16 @@ fn is_ours(h: &Value) -> bool {
     match h.get("type").and_then(Value::as_str) {
         Some("http") => h.get("url").and_then(Value::as_str).is_some_and(|u| {
             let Some(rest) = u.strip_prefix("http://127.0.0.1:") else { return false };
-            let Some((port, tok)) = rest.split_once("/h/") else { return false };
-            !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
-                && tok.len() == 32 && tok.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            let Some((port, tail)) = rest.split_once("/h") else { return false };
+            // `/h` (current) or `/h/<32 hex>` (older installs)
+            let tail_ok = tail.is_empty() || tail.strip_prefix('/').is_some_and(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+            !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && tail_ok
         }),
         Some("command") => h.get("command").and_then(Value::as_str).is_some_and(|c| {
-            let c = c.trim_start_matches('"');
-            c.ends_with("claude-taskbar.exe\" --hook") || c.ends_with("claude-taskbar.exe --hook")
+            // `"<path>\claude-taskbar.exe" --hook`; underscores tolerated so cargo's test binaries count too
+            let Some(exe) = c.trim_end().strip_suffix(" --hook") else { return false };
+            let file = exe.trim_matches('"').rsplit(['\\', '/']).next().unwrap_or("").to_ascii_lowercase().replace('_', "-");
+            file.starts_with("claude-taskbar") && file.ends_with(".exe")
         }),
         _ => false,
     }
@@ -84,12 +89,11 @@ fn strip_ours(arr: &mut Vec<Value>) -> bool {
 
 struct Loaded { root: Map<String, Value>, indent: Vec<u8>, newline: bool, raw: Option<Vec<u8>>, stamp: Option<(u64, SystemTime)> }
 
+/// Note: a UTF-8 BOM is dropped and numbers/escapes are re-serialised, so the text may differ while every value is equal.
 fn load(path: &Path) -> Result<Loaded, InstallError> {
-    let (raw, stamp) = match fs::read(path) {
-        Ok(b) => {
-            let m = fs::metadata(path)?;
-            (Some(b), Some((m.len(), m.modified()?)))
-        }
+    // Stat BEFORE reading: a write that lands between the two makes the stamp stale, which commit() detects.
+    let (raw, stamp) = match fs::metadata(path) {
+        Ok(m) => (Some(fs::read(path)?), Some((m.len(), m.modified()?))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => (None, None),
         Err(e) => return Err(e.into()),
     };
@@ -136,6 +140,13 @@ fn foreign_handlers(root: &Map<String, Value>) -> Vec<(String, Value)> {
 }
 
 fn timestamp() -> String {
+    static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().subsec_millis();
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 1000;
+    format!("{}-{ms:03}-{n:03}", timestamp_secs())
+}
+
+fn timestamp_secs() -> String {
     // UTC, yyyyMMdd-HHmmss (civil-from-days, no date crate)
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
@@ -154,6 +165,9 @@ fn timestamp() -> String {
 fn backup(path: &Path, raw: &[u8]) -> Result<PathBuf, InstallError> {
     let name = path.file_name().unwrap().to_string_lossy().into_owned();
     let prefix = format!("{name}.claude-taskbar.bak.");
+    // The very first original is kept forever (never rotated, never overwritten).
+    let orig = path.with_file_name(format!("{name}.claude-taskbar.orig"));
+    if !orig.exists() { fs::write(&orig, raw)?; }
     let bak = path.with_file_name(format!("{prefix}{}", timestamp()));
     fs::write(&bak, raw)?;
     let mut all: Vec<PathBuf> = fs::read_dir(path.parent().unwrap())?.flatten().map(|e| e.path())

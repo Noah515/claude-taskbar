@@ -2,8 +2,8 @@
 .SYNOPSIS
   Replays recorded Claude Code hook events into the running widget.
 .EXAMPLE
-  powershell -File demo\replay.ps1 demo\fixtures\m0.jsonl
-  powershell -File demo\replay.ps1 demo\fixtures\m0.jsonl -Speed 4
+  powershell -File demo\replay.ps1 demo\fixtures\basic.jsonl
+  powershell -File demo\replay.ps1 demo\fixtures\basic.jsonl -Speed 4
 Each line of the file is { "delayMs": 400, "event": { ...hook JSON... } }.
 Set CLAUDE_TASKBAR_DIR to read endpoint.json from somewhere other than %APPDATA%\claude-taskbar.
 #>

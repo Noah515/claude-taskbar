@@ -25,7 +25,7 @@ fn copy_of(name: &str) -> (PathBuf, PathBuf) {
 fn json(p: &Path) -> Value { serde_json::from_slice(&fs::read(p).unwrap()).unwrap() }
 
 fn ours(h: &Value) -> bool {
-    h["url"].as_str().is_some_and(|u| u.starts_with("http://127.0.0.1:") && u.contains("/h/"))
+    h["url"].as_str().is_some_and(|u| u.starts_with("http://127.0.0.1:") && u.contains("/h"))
         || h["command"].as_str().is_some_and(|c| c.contains("claude-taskbar.exe"))
 }
 
@@ -112,6 +112,7 @@ fn stale_port_token_exe_are_refreshed_in_place() {
     assert_eq!(status(&p, &plan()).unwrap(), InstallStatus::PortOrTokenStale);
     install(&p, &plan()).unwrap();
     let text = fs::read_to_string(&p).unwrap();
+    assert!(!text.contains("00000000000000000000000000000000"), "old token gone");
     assert!(!text.contains("47123") && !text.contains(r"C:\\old\\place"));
     let v = json(&p);
     let stop = v["hooks"]["Stop"].as_array().unwrap();
@@ -199,4 +200,46 @@ fn golden_user_hooks_output() {
     if std::env::var_os("UPDATE_GOLDEN").is_some() { fs::write(fixture("settings_user_hooks.golden.json"), &got).unwrap(); }
     let want = fs::read_to_string(fixture("settings_user_hooks.golden.json")).unwrap();
     assert_eq!(got.replace("\r\n", "\n"), want.replace("\r\n", "\n"));
+}
+
+#[test]
+fn original_is_kept_forever_and_same_second_backups_do_not_collide() {
+    let (d, p) = copy_of("settings_user_hooks.json");
+    let original = fs::read(&p).unwrap();
+    install(&p, &plan()).unwrap();
+    uninstall(&p).unwrap();
+    let mut other = plan();
+    other.port = 47801;
+    install(&p, &other).unwrap();
+    install(&p, &plan()).unwrap(); // port change: another changing commit
+    for i in 0..6 { // churn past the rotation limit
+        let mut pl = plan();
+        pl.port = 48000 + i;
+        install(&p, &pl).unwrap();
+    }
+    assert_eq!(fs::read(d.join("settings.json.claude-taskbar.orig")).unwrap(), original, "pristine copy survives rotation");
+    let n = fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".bak.")).count();
+    assert_eq!(n, 3);
+}
+
+#[test]
+fn rapid_changes_each_get_their_own_backup() {
+    let (d, p) = copy_of("settings_no_hooks.json");
+    install(&p, &plan()).unwrap();
+    uninstall(&p).unwrap();
+    let n = fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".bak.")).count();
+    assert_eq!(n, 2, "install then uninstall in the same second");
+}
+
+#[test]
+fn only_our_own_exe_counts_as_ours() {
+    let (_d, p) = copy_of("settings_no_hooks.json");
+    let mut v = json(&p);
+    v["hooks"] = serde_json::json!({"SessionStart":[{"hooks":[
+        {"type":"command","command":"\"C:\\\\tools\\\\other-tool.exe\" --hook"},
+        {"type":"command","command":"claude-taskbar-helper.cmd --hook"}]}]});
+    fs::write(&p, serde_json::to_vec_pretty(&v).unwrap()).unwrap();
+    install(&p, &plan()).unwrap();
+    uninstall(&p).unwrap();
+    assert_eq!(json(&p), v, "lookalike hooks survive install + uninstall");
 }

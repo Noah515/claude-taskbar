@@ -34,6 +34,14 @@ fn env() -> Arc<Mutex<SnapshotEnv>> { ENV.get().expect("window::init not called"
 fn scale() -> f32 { let h = STRIP.load(SeqCst); if h == 0 { 1.0 } else { unsafe { GetDpiForWindow(h) as f32 / 96.0 } } }
 fn visible() -> bool { env().lock().unwrap().visible }
 
+/// Free width left of the first taskbar button (UI Automation), minus margins; 360 until measured.
+fn budget_px(dpr: f32) -> u32 {
+    match crate::uia::left_px() {
+        Some(l) => ((l as f32 / dpr) as i32 - 16).clamp(300, 440) as u32,
+        None => 360,
+    }
+}
+
 fn place() {
     let me = STRIP.load(SeqCst);
     if me == 0 { return; }
@@ -63,11 +71,12 @@ fn should_show() -> bool {
 fn update_env() {
     let Some(app) = APP.get() else { return };
     let (theme, vis, dpr) = (if crate::theme::taskbar_is_light() { Theme::Light } else { Theme::Dark }, should_show(), scale());
+    let budget = budget_px(dpr);
     let changed = {
         let e = env();
         let mut e = e.lock().unwrap();
-        let c = e.theme != theme || e.visible != vis || (e.dpr - dpr).abs() > f32::EPSILON;
-        (e.theme, e.visible, e.dpr) = (theme, vis, dpr);
+        let c = e.theme != theme || e.visible != vis || (e.dpr - dpr).abs() > f32::EPSILON || e.budget_px != budget;
+        (e.theme, e.visible, e.dpr, e.budget_px) = (theme, vis, dpr, budget);
         c
     };
     place();
@@ -128,6 +137,7 @@ pub fn init(app: &AppHandle, env_: Arc<Mutex<SnapshotEnv>>, refresh: Box<dyn Fn(
     no_activate(hwnd);
     env().lock().unwrap().visible = false; // update_env shows the window once it knows
     update_env();
+    crate::uia::spawn();
     std::thread::spawn(message_thread);
 }
 

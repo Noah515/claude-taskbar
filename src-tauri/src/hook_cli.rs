@@ -111,7 +111,7 @@ fn send(addr: SocketAddr, token: &str, body: &[u8]) -> std::io::Result<()> {
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(50))?;
     s.set_write_timeout(Some(Duration::from_millis(100)))?;
     s.set_read_timeout(Some(Duration::from_millis(100)))?;
-    let head = format!("POST /h/{token} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+    let head = format!("POST /h HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Taskbar-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
     s.write_all(head.as_bytes())?;
     s.write_all(body)?;
     let mut ack = [0u8; 12];

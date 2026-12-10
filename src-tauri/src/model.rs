@@ -154,9 +154,11 @@ impl Default for UsageView {
 
 pub struct State {
     pub sessions: Vec<Session>, pub usage: UsageView, pub sweat: bool, pub sounds: bool,
+    /// (session_id, ended_at_ms): late events for these are ignored for a minute
+    pub ended: Vec<(String, u64)>,
 }
 impl Default for State {
-    fn default() -> Self { State { sessions: vec![], usage: UsageView::default(), sweat: false, sounds: true } }
+    fn default() -> Self { State { sessions: vec![], usage: UsageView::default(), sweat: false, sounds: true, ended: vec![] } }
 }
 
 #[derive(Default, Clone, Debug)]
@@ -174,6 +176,10 @@ pub struct Notify {
     pub kind: NotifyKind, pub session_id: String, pub title: String, pub body: String, pub turn_ms: u64,
     /// true when raised by a subagent (Done is never raised for those).
     pub subagent: bool,
+    /// the Sounds setting at the time of the event
+    pub sounds: bool,
+    /// the session's window, for the foreground check
+    pub hwnd: Option<i64>,
 }
 
 #[derive(Clone, PartialEq, Debug)]

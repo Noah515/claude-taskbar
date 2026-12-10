@@ -1,9 +1,27 @@
-//! Wiring: core -> `snapshot` event -> windows, and the Tauri commands the UI calls.
-use crate::{config, core, focus, model::*, server, stats, window};
-use std::sync::{Arc, Mutex};
+//! Wiring: core -> `snapshot` event -> windows, the Tauri commands the UI calls, tray and hook setup.
+use crate::{config, core, focus, hooks_ctl, model::*, server, stats, tray, window};
+use std::io::Write;
+use std::sync::{mpsc::Sender, Arc, Mutex};
 use tauri::{Emitter, Manager, State};
 
+/// Shared with the tray handlers.
+pub struct Ctx {
+    pub cfg: Mutex<config::Config>,
+    pub tx: Sender<Input>,
+    /// Persistent tray note, e.g. a busy port.
+    pub note: Mutex<Option<String>>,
+}
+
 struct Shared { core: core::CoreHandle, last: Arc<Mutex<Option<Snapshot>>> }
+
+/// Append to %APPDATA%\claude-taskbar\widget.log (best effort).
+pub fn log(msg: &str) {
+    let path = config::dir().join("widget.log");
+    let _ = std::fs::create_dir_all(config::dir());
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{} {msg}", core::now_ms());
+    }
+}
 
 #[tauri::command]
 fn get_snapshot(s: State<Shared>) -> Option<Snapshot> { s.last.lock().unwrap().clone() }
@@ -27,6 +45,7 @@ fn get_stats() -> stats::Stats { stats::compute_today() }
 fn set_sounds(s: State<Shared>, enabled: bool) { let _ = s.core.tx.send(Input::Sounds(enabled)); }
 
 pub fn run() {
+    if !crate::win32::single_instance() { return; } // already running: exit quietly
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![get_snapshot, set_strip_width, focus_session, show_card, hide_card, get_card, get_stats, set_sounds])
         .setup(|app| {
@@ -40,8 +59,24 @@ pub fn run() {
             });
             let core = core::spawn(sink, Box::new(crate::notify::handle), env.clone());
             let tx = core.tx.clone();
-            let _ = server::spawn(cfg.port, cfg.token, core.tx.clone());
-            window::init(app.handle(), env, Box::new(move || { let _ = tx.send(Input::Refresh); }));
+            let _ = tx.send(Input::Sounds(cfg.sounds));
+
+            // hook server: a failed bind is logged and shown in the tray, not swallowed
+            let note = server::spawn(cfg.port, cfg.token.clone(), core.tx.clone()).err()
+                .map(|e| format!("Port {} unavailable ({e}): hooks inactive", cfg.port));
+            if let Some(n) = &note { log(n); }
+
+            // repair hooks the user approved earlier; never installs from scratch
+            let settings = hooks_ctl::settings_path();
+            if let Some(r) = hooks_ctl::repair_if_approved(&settings, &cfg) { log(&format!("hook repair: {r:?}")); }
+            let hooks = hooks_ctl::state(&settings, &hooks_ctl::plan(&cfg));
+
+            let ctx = Arc::new(Ctx { cfg: Mutex::new(cfg), tx: tx.clone(), note: Mutex::new(note.clone()) });
+            if let Err(e) = tray::init(app.handle(), ctx, hooks, note) { log(&format!("tray: {e}")); }
+
+            let tx2 = tx.clone();
+            window::init(app.handle(), env, Box::new(move || { let _ = tx2.send(Input::Refresh); }));
+            crate::usage::spawn(core.tx.clone(), core.activity.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
             app.manage(Shared { core, last });
             Ok(())
         })

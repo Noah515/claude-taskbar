@@ -77,3 +77,30 @@ pub fn pid_alive(pid: u32) -> bool {
         ok
     }
 }
+
+#[link(name = "kernel32")]
+extern "system" {
+    pub fn CreateMutexW(attr: *const u8, owner: i32, name: *const u16) -> H;
+    pub fn GetLastError() -> u32;
+    pub fn AttachConsole(pid: u32) -> i32;
+}
+#[link(name = "advapi32")]
+extern "system" {
+    pub fn RegCreateKeyExW(key: isize, sub: *const u16, res: u32, class: *const u16, opts: u32, sam: u32, sec: *const u8, out: *mut isize, disp: *mut u32) -> i32;
+    pub fn RegSetValueExW(key: isize, name: *const u16, res: u32, ty: u32, data: *const u8, len: u32) -> i32;
+    pub fn RegDeleteValueW(key: isize, name: *const u16) -> i32;
+    pub fn RegCloseKey(key: isize) -> i32;
+}
+
+pub const HKCU: isize = 0x8000_0001u32 as i32 as isize;
+
+/// False when another instance already owns the mutex. The handle is leaked on purpose (lives as long as the process).
+/// CLAUDE_TASKBAR_DIR (the test override) gets its own mutex so test instances can run beside a real one.
+pub fn single_instance() -> bool {
+    let suffix = std::env::var("CLAUDE_TASKBAR_DIR").map(|d| format!("-{:x}", d.bytes().fold(5381u32, |h, b| h.wrapping_mul(33) ^ b as u32))).unwrap_or_default();
+    let name = wide(&format!(r"Local\claude-taskbar{suffix}"));
+    unsafe {
+        let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        h != 0 && GetLastError() != 183 // ERROR_ALREADY_EXISTS
+    }
+}
