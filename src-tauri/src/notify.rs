@@ -18,7 +18,8 @@ pub fn plan(n: &Notify, foreground: i64) -> Plan {
     // the user is already looking at that session
     if foreground != 0 && n.hwnd == Some(foreground) { return none; }
     let chime = match n.kind {
-        NotifyKind::Permission | NotifyKind::NeedsInput => Chime::Permission,
+        NotifyKind::Permission | NotifyKind::NeedsInput | NotifyKind::UsageWarn => Chime::Permission,
+        NotifyKind::UsageReset => Chime::Done,
         NotifyKind::Done => {
             if n.subagent || n.turn_ms < MIN_DONE_TURN_MS { return none; }
             Chime::Done
@@ -43,11 +44,39 @@ fn chime(c: Chime) {
 #[cfg(not(windows))]
 fn chime(_: Chime) { let _ = (PERMISSION_WAV, DONE_WAV); }
 
+pub const APP_ID: &str = "ClaudeTaskbar.Widget";
+
+/// Registers the AppUserModelID (HKCU\\Software\\Classes\\AppUserModelId\\<id>\\DisplayName) so toasts are
+/// labelled "Claude Taskbar" instead of "Windows PowerShell". Idempotent, per-user, no admin needed.
+#[cfg(windows)]
+pub fn register_app_id() -> bool {
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegCreateKeyExW(key: isize, sub: *const u16, reserved: u32, class: *const u16, options: u32, sam: u32,
+            sec: *const u8, out: *mut isize, disp: *mut u32) -> i32;
+        fn RegSetValueExW(key: isize, name: *const u16, reserved: u32, ty: u32, data: *const u8, len: u32) -> i32;
+        fn RegCloseKey(key: isize) -> i32;
+    }
+    let w = |s: &str| -> Vec<u16> { s.encode_utf16().chain([0]).collect() };
+    let (sub_key, name, value) = (w(&format!("Software\\Classes\\AppUserModelId\\{APP_ID}")), w("DisplayName"), w("Claude Taskbar"));
+    unsafe {
+        let mut key = 0isize;
+        // HKEY_CURRENT_USER, KEY_WRITE
+        if RegCreateKeyExW(0x8000_0001u32 as i32 as isize, sub_key.as_ptr(), 0, std::ptr::null(), 0, 0x20006, std::ptr::null(), &mut key, std::ptr::null_mut()) != 0 { return false; }
+        let ok = RegSetValueExW(key, name.as_ptr(), 0, 1, value.as_ptr() as *const u8, (value.len() * 2) as u32) == 0;
+        RegCloseKey(key);
+        ok
+    }
+}
+#[cfg(not(windows))]
+pub fn register_app_id() -> bool { false }
+
 #[cfg(windows)]
 fn toast(title: &str, body: &str) {
-    // shortcut: shown under the PowerShell app identity until the app registers its own AppUserModelID
-    let _ = tauri_winrt_notification::Toast::new(tauri_winrt_notification::Toast::POWERSHELL_APP_ID)
-        .title(title).text1(body).show();
+    // registered once, on the first toast; if that fails, toasts keep the PowerShell identity
+    static ID: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    let id = *ID.get_or_init(|| if register_app_id() { APP_ID } else { tauri_winrt_notification::Toast::POWERSHELL_APP_ID });
+    let _ = tauri_winrt_notification::Toast::new(id).title(title).text1(body).show();
 }
 #[cfg(not(windows))]
 fn toast(_: &str, _: &str) {}
@@ -70,6 +99,16 @@ mod tests {
         for k in [NotifyKind::Permission, NotifyKind::NeedsInput] {
             assert_eq!(plan(&n(k), 5), Plan { toast: true, chime: Some(Chime::Permission) });
         }
+    }
+    #[test] fn usage_notices_always_show_and_follow_the_sounds_setting() {
+        let mut u = n(NotifyKind::UsageWarn);
+        u.hwnd = None;
+        u.turn_ms = 0;
+        assert_eq!(plan(&u, 100), Plan { toast: true, chime: Some(Chime::Permission) });
+        u.kind = NotifyKind::UsageReset;
+        assert_eq!(plan(&u, 100), Plan { toast: true, chime: Some(Chime::Done) });
+        u.sounds = false;
+        assert_eq!(plan(&u, 100), Plan { toast: true, chime: None });
     }
     #[test] fn done_needs_a_turn_of_ten_seconds() {
         let mut d = n(NotifyKind::Done);
@@ -94,6 +133,11 @@ mod tests {
         let mut p = n(NotifyKind::Permission);
         p.sounds = false;
         assert_eq!(plan(&p, 5), Plan { toast: true, chime: None });
+    }
+    #[cfg(windows)]
+    #[test] fn app_id_registers_in_hkcu() {
+        assert!(register_app_id());
+        assert!(register_app_id(), "idempotent");
     }
     #[test] fn embedded_chimes_are_wav_files() {
         assert!(PERMISSION_WAV.starts_with(b"RIFF") && DONE_WAV.starts_with(b"RIFF"));

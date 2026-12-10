@@ -97,6 +97,8 @@ pub struct Pending {
     pub input: Option<Value>,
     pub notified: bool,
     pub needs_input: bool,
+    /// when the prompt appeared (ms), to tell a later interrupt marker from an old one
+    pub since_ms: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,12 +145,15 @@ pub struct UsageView {
     pub status: UsageStatus, pub reason: Option<UsageReason>,
     pub five_hour: Option<UsageWindow>, pub seven_day: Option<UsageWindow>,
     pub fetched_at_ms: Option<u64>, pub next_poll_at_ms: Option<u64>,
+    /// when the 5-hour window is expected to hit 100% at the recent pace; None when flat or it resets first
+    #[serde(default)]
+    pub five_hour_full_at_ms: Option<u64>,
 }
 
 impl Default for UsageView {
     fn default() -> Self {
         UsageView { status: UsageStatus::Unavailable, reason: None, five_hour: None, seven_day: None,
-            fetched_at_ms: None, next_poll_at_ms: None }
+            fetched_at_ms: None, next_poll_at_ms: None, five_hour_full_at_ms: None }
     }
 }
 
@@ -156,20 +161,26 @@ pub struct State {
     pub sessions: Vec<Session>, pub usage: UsageView, pub sweat: bool, pub sounds: bool,
     /// (session_id, ended_at_ms): late events for these are ignored for a minute
     pub ended: Vec<(String, u64)>,
+    /// the 5-hour window being watched: (resets_at_ms, already warned at 80%)
+    pub usage_alert: Option<(Option<u64>, bool)>,
 }
 impl Default for State {
-    fn default() -> Self { State { sessions: vec![], usage: UsageView::default(), sweat: false, sounds: true, ended: vec![] } }
+    fn default() -> Self { State { sessions: vec![], usage: UsageView::default(), sweat: false, sounds: true, ended: vec![], usage_alert: None } }
 }
 
 #[derive(Default, Clone, Debug)]
-pub struct SessionFacts { pub pid_alive: Option<bool>, pub transcript_mtime_ms: Option<u64> }
+pub struct SessionFacts {
+    pub pid_alive: Option<bool>, pub transcript_mtime_ms: Option<u64>,
+    /// timestamp of the newest "[Request interrupted by user...]" row in the transcript tail (only probed while amber)
+    pub interrupted_at_ms: Option<u64>,
+}
 #[derive(Default, Clone, Debug)]
 pub struct Facts { pub sessions: HashMap<String, SessionFacts> }
 
 pub enum Input { Hook(Hook), Tick(Facts), UsageChanged(UsageView), Sounds(bool), Refresh /* env changed: re-emit */ }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum NotifyKind { Permission, NeedsInput, Done }
+pub enum NotifyKind { Permission, NeedsInput, Done, UsageWarn, UsageReset }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Notify {

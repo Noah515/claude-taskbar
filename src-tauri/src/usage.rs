@@ -96,10 +96,45 @@ pub fn next_view(prev: &UsageView, res: Result<(Option<UsageWindow>, Option<Usag
     let next_poll_at_ms = Some(now_ms + delay);
     match res {
         Ok((five_hour, seven_day)) => UsageView { status: UsageStatus::Ok, reason: None, five_hour, seven_day,
-            fetched_at_ms: Some(now_ms), next_poll_at_ms },
+            fetched_at_ms: Some(now_ms), next_poll_at_ms, five_hour_full_at_ms: None },
         Err(f) if prev.fetched_at_ms.is_some() => UsageView { status: UsageStatus::Stale, reason: Some(f.reason), next_poll_at_ms, ..prev.clone() },
         Err(f) => UsageView { status: UsageStatus::Unavailable, reason: Some(f.reason), five_hour: None, seven_day: None,
-            fetched_at_ms: None, next_poll_at_ms },
+            fetched_at_ms: None, next_poll_at_ms, five_hour_full_at_ms: None },
+    }
+}
+
+// ---- forecast ----
+const FORECAST_SPAN_MS: u64 = 45 * 60_000;
+const FORECAST_MIN_SPAN_MS: u64 = 8 * 60_000;
+/// below this the pace counts as flat (percentage points per hour)
+const FLAT_PER_HOUR: f64 = 0.5;
+
+/// When will 5-hour utilization reach 100% if the recent pace holds? `samples` = (time, precise %), oldest first.
+pub fn forecast_full_at(samples: &[(u64, f64)], resets_at: Option<u64>, now_ms: u64) -> Option<u64> {
+    let recent: Vec<_> = samples.iter().filter(|s| now_ms.saturating_sub(s.0) <= FORECAST_SPAN_MS).collect();
+    let (first, last) = (recent.first()?, recent.last()?);
+    if last.0.saturating_sub(first.0) < FORECAST_MIN_SPAN_MS { return None; }
+    if last.1 >= 100.0 { return Some(now_ms); }
+    let per_ms = (last.1 - first.1) / (last.0 - first.0) as f64;
+    if per_ms * 3_600_000.0 < FLAT_PER_HOUR { return None; }
+    let eta = now_ms + ((100.0 - last.1) / per_ms) as u64;
+    if resets_at.is_some_and(|r| eta >= r) { return None; }
+    Some(eta)
+}
+
+/// Keeps the recent 5-hour samples of the current window and stamps the forecast onto each good poll.
+#[derive(Default)]
+pub struct Forecaster { samples: Vec<(u64, f64)>, window: Option<u64> }
+impl Forecaster {
+    pub fn apply(&mut self, v: &mut UsageView, now_ms: u64) {
+        if v.status != UsageStatus::Ok { return; }
+        let Some(w) = v.five_hour else { self.samples.clear(); return };
+        let moved = match (self.window, w.resets_at_ms) { (Some(a), Some(b)) => a.abs_diff(b) > 10 * 60_000, (a, b) => a != b };
+        if moved || self.samples.last().is_some_and(|s| w.precise + 1.0 < s.1) { self.samples.clear(); }
+        self.window = w.resets_at_ms;
+        self.samples.push((now_ms, w.precise));
+        self.samples.retain(|s| now_ms.saturating_sub(s.0) <= FORECAST_SPAN_MS);
+        v.five_hour_full_at_ms = forecast_full_at(&self.samples, w.resets_at_ms, now_ms);
     }
 }
 
@@ -143,6 +178,7 @@ fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_mi
 pub fn spawn(tx: Sender<Input>, activity: Arc<AtomicBool>, stop: Arc<AtomicBool>) {
     std::thread::spawn(move || {
         let (mut view, mut failures) = (UsageView::default(), 0u32);
+        let mut forecaster = Forecaster::default();
         let mut last: Option<(Instant, u64)> = None; // (when, retry-after-aware delay for failures)
         // shortcut: no extra poll right after a Done notification; the regular cadence covers it
         while !stop.load(Ordering::Relaxed) {
@@ -155,6 +191,7 @@ pub fn spawn(tx: Sender<Input>, activity: Arc<AtomicBool>, stop: Arc<AtomicBool>
             if due {
                 let (v, delay) = poll(USAGE_URL, &credentials_path(), &view, now_ms(), &mut failures, active);
                 view = v;
+                forecaster.apply(&mut view, now_ms());
                 last = Some((Instant::now(), delay));
                 if tx.send(Input::UsageChanged(view.clone())).is_err() { break; }
             }
@@ -209,6 +246,35 @@ mod tests {
     }
     fn good() -> UsageView {
         next_view(&UsageView::default(), Ok(parse_usage(BODY, 0).unwrap()), 1_000, 240_000)
+    }
+    const M: u64 = 60_000;
+    #[test] fn forecast_rising_pace_flat_and_reset_first() {
+        let s = [(0, 10.0), (10 * M, 20.0), (20 * M, 30.0)]; // 1 point per minute
+        assert_eq!(forecast_full_at(&s, None, 20 * M), Some(20 * M + 70 * M));
+        assert_eq!(forecast_full_at(&s, Some(200 * M), 20 * M), Some(90 * M));
+        assert_eq!(forecast_full_at(&s, Some(80 * M), 20 * M), None, "window resets before it fills");
+        assert_eq!(forecast_full_at(&[(0, 40.0), (20 * M, 40.0)], None, 20 * M), None, "flat");
+        assert_eq!(forecast_full_at(&[(0, 40.0), (20 * M, 39.0)], None, 20 * M), None, "falling");
+        assert_eq!(forecast_full_at(&[(0, 10.0), (5 * M, 30.0)], None, 5 * M), None, "too little history");
+        assert_eq!(forecast_full_at(&[(0, 90.0), (10 * M, 100.0)], None, 10 * M), Some(10 * M), "already full");
+        assert_eq!(forecast_full_at(&[], None, 0), None);
+    }
+    #[test] fn forecaster_resets_on_a_new_window() {
+        let mut f = Forecaster::default();
+        let mk = |p: f64, reset: u64| UsageView { five_hour: Some(UsageWindow { pct: p as u8, precise: p, resets_at_ms: Some(reset) }), ..good() };
+        for (i, p) in [10.0, 15.0, 20.0].into_iter().enumerate() {
+            let mut v = mk(p, 500 * M);
+            f.apply(&mut v, i as u64 * 5 * M);
+            if i == 2 { assert!(v.five_hour_full_at_ms.is_some()); }
+        }
+        let mut v = mk(2.0, 800 * M); // new window, low value
+        f.apply(&mut v, 15 * M);
+        assert_eq!(v.five_hour_full_at_ms, None, "history of the old window is dropped");
+        let mut stale = mk(50.0, 800 * M);
+        stale.status = UsageStatus::Stale;
+        stale.five_hour_full_at_ms = Some(1);
+        f.apply(&mut stale, 20 * M);
+        assert_eq!(stale.five_hour_full_at_ms, Some(1), "failed polls leave the forecast alone");
     }
     #[test] fn view_contract_ok_stale_unavailable() {
         let v = good();
