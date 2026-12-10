@@ -36,6 +36,13 @@ describe('hover card', () => {
     expect(h).not.toContain('context');
     expect(h).toContain('Click to answer in the terminal');
   });
+  it('numbers subagents that share a type', () => {
+    const a = snap.sessions[0].subagents[0];
+    const h = cardHtml({ ...snap.sessions[0], subagents: [a, { ...a, id: 'b' }] }, 0, 1);
+    expect(h).toContain('Explore 1');
+    expect(h).toContain('Explore 2');
+    expect(cardHtml(snap.sessions[0], 0, 1)).not.toContain('Explore 1');
+  });
   it('adopted sessions say elapsed is unknown', () => {
     expect(cardHtml({ ...snap.sessions[0], adopted: true, canFocus: false, state: 'thinking' }, 0, 1)).toContain('elapsed unknown');
   });
