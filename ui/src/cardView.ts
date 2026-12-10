@@ -1,5 +1,8 @@
 // Pure HTML for the hover card.
-import type { AgentState, SessionView } from './contract';
+import type { AgentState, SessionView, Stats } from './contract';
+import { compact } from './statsView';
+
+export type SessionSpend = Stats['bySession'][string];
 import { miniKind } from './layout';
 import { sprite } from './render';
 import { fmtDuration } from './usage';
@@ -13,7 +16,7 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-dig
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const toolLine = (t: { name: string; target: string | null } | null) => (t ? `${t.name}${t.target ? ' ' + t.target : ''}` : '');
 
-export function cardHtml(s: SessionView, now: number, dpr: number): string {
+export function cardHtml(s: SessionView, now: number, dpr: number, spend?: SessionSpend): string {
   const need = s.state === 'needs-permission';
   const live = !['asleep', 'done', 'stale'].includes(s.state);
   const turn = live && !s.adopted ? ` · ${fmtDuration(now - (s.turnStartedAtMs ?? s.startedAtMs))}` : '';
@@ -28,6 +31,7 @@ export function cardHtml(s: SessionView, now: number, dpr: number): string {
   return `<div class="hd"><b>${esc(s.project)}</b><span class="st${need ? ' need' : ''}">${LABEL[s.state]}${turn}</span></div>`
     + (tool ? `<div class="tool" title="${esc(tool)}">${esc(tool)}</div>` : '')
     + `<div class="meta">${meta}</div>`
+    + (spend ? `<div class="meta" title="API-equivalent estimate, not your bill">${compact(spend.tokens)} tokens · $${spend.estCostUsd.toFixed(2)} est.</div>` : '')
     + (subs ? `<div class="sub">${subs}</div>` : '')
     + `<div class="hint">${hint}</div>`;
 }

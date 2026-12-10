@@ -5,7 +5,8 @@ import type { AgentState, Snapshot, Stats } from './contract';
 
 const STATS: Stats = {
   dayStartMs: Date.now(), sessions: 7, messages: 63, tokens: { input: 210_000, output: 380_000, cacheRead: 2_900_000, cacheWrite: 310_000, total: 3_800_000 },
-  estCostUsd: 11.46, hourly: [0, 0, 0, 0, 0, 0, 1, 0, 2, 5, 8, 7, 4, 6, 9, 12, 8, 5, 3, 6, 2, 1, 0, 0], busiestHour: 15, streakDays: 12, unpricedModels: [], priceTableVersion: 'mock',
+  estCostUsd: 11.46, hourly: [0, 0, 0, 0, 0, 0, 1, 0, 2, 5, 8, 7, 4, 6, 9, 12, 8, 5, 3, 6, 2, 1, 0, 0], busiestHour: 15, streakDays: 12, unpricedModels: [], priceTableVersion: 'mock', computing: false,
+  bySession: { 's-1': { tokens: 1_240_000, estCostUsd: 3.82, messages: 21 } },
 };
 const NAMES = ['api-server', 'dotfiles', 'web-app', 'pcb-notes', 'scratch', 'notes'];
 
@@ -29,6 +30,7 @@ export async function installMock() {
   if (q.get('theme')) snap.theme = q.get('theme') as Snapshot['theme'];
   if (q.get('budget')) snap.budgetPx = +q.get('budget')!;
   if (q.get('pct')) snap.usage.fiveHour!.pct = +q.get('pct')!;
+  if (q.get('soon')) snap.usage.fiveHourFullAtMs = Date.now() + +q.get('soon')! * 60_000;
   if (q.get('usage') === 'unavailable') { snap.usage.status = 'unavailable'; snap.usage.reason = 'network'; snap.usage.fiveHour = null; snap.usage.sevenDay = null; snap.usage.nextPollAtMs = Date.now() + 4 * 60_000; }
   if (q.get('usage') === 'stale') { snap.usage.status = 'stale'; snap.usage.fetchedAtMs = Date.now() - 12 * 60_000; }
   const card = q.get('card');

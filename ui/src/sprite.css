@@ -1,6 +1,8 @@
-/* Sprite strips: one element per sprite, frames stepped by background-position. */
-.sp { display: block; width: var(--px, 24px); height: var(--px, 24px); background: 0 0 / auto 100% no-repeat; image-rendering: pixelated;
+/* Sprite strips: a wide ::before inherits the strip image and slides with transform (compositor only, no repaint per frame). */
+.sp { display: block; position: relative; overflow: hidden; width: var(--px, 24px); height: var(--px, 24px); image-rendering: pixelated; background-size: 0 0; }
+.sp::before { content: ""; position: absolute; left: 0; top: 0; height: 100%; width: calc(var(--n) * var(--px, 24px));
+  background: inherit; background-size: 100% 100%; background-repeat: no-repeat; will-change: transform;
   animation: play calc(var(--n) / var(--fps) * 1s) steps(var(--n)) infinite; }
-@keyframes play { to { background-position-x: calc(var(--n) * var(--px, 24px) * -1); } }
-.paused .sp { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .sp { animation: none; } }
+@keyframes play { to { transform: translateX(-100%); } }
+.paused .sp::before { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .sp::before { animation: none; } }

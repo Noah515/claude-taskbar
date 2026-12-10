@@ -22,7 +22,7 @@ const mini = (k: MiniKind, dpr: number) => sprite(`mini-${k}`, 14, dpr);
 function meterHtml(u: UsageView, hideReset: boolean, now: number) {
   const m = meter(u, now);
   if (m.na) return `<div class="use na" title="${esc(m.tip)}">usage unavailable<small>${esc(m.line2)}</small></div>`;
-  return `<div class="use" title="${esc(m.tip)}"><span class="v ${m.level}">${m.pct}%</span><span class="k">5h</span><div class="bar ${m.level}"><b style="width:${m.pct}%"></b></div>${hideReset || !m.reset ? '' : `<span class="r">resets ${m.reset}</span>`}</div>`;
+  return `<div class="use" title="${esc(m.tip)}"><span class="v ${m.level}">${m.pct}%</span><span class="k">5h</span><div class="bar ${m.level}"><b style="width:${m.pct}%"></b></div>${hideReset ? '' : m.soon ? `<span class="r soon">limit in ${m.soon}</span>` : m.reset ? `<span class="r">resets ${m.reset}</span>` : ''}</div>`;
 }
 
 function slotHtml(s: Slot, o: { hideNames: boolean; foldMinis: boolean; dpr: number }) {

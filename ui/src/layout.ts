@@ -38,7 +38,7 @@ function slotWidth(s: { id: string; chip: boolean; miniCount: number }, hideName
 /** Estimated hover card height in px (the window is sized from this; the card page is fixed-width). */
 export function cardHeight(s: SessionView): number {
   const subs = Math.min(s.subagents.length, 6);
-  return 24 + 18 + 24 + 20 + (subs ? 19 + 22 * subs : 0) + 24 + 2;
+  return 24 + 18 + 24 + 38 + (subs ? 19 + 22 * subs : 0) + 24 + 2;
 }
 
 export function buildLayout(snap: Snapshot, prev: string[] = []): Layout {

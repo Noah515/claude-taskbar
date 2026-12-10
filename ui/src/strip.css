@@ -11,6 +11,7 @@ html, body { background: transparent; overflow: hidden; user-select: none; curso
 .use .k { color: var(--text-2); }
 .use .v { font: 600 15px/1 var(--font); font-variant-numeric: tabular-nums; }
 .use .r { grid-column: 1 / 3; color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.use .r.soon { color: var(--warn); font-weight: 600; }
 .bar { grid-column: 1 / 3; height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .bar b { display: block; height: 100%; background: var(--text); }
 .bar.warn b { background: var(--warn); } .bar.crit b { background: var(--crit); }

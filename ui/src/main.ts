@@ -8,7 +8,7 @@ const root = document.getElementById('strip')!;
 // Shown until the first snapshot arrives (get_snapshot returns null before then).
 const EMPTY: Snapshot = {
   v: 1, seq: 0, sessions: [], sweat: false, sounds: true, theme: 'dark', visible: true, budgetPx: 440, dpr: 1,
-  usage: { status: 'unavailable', reason: null, fiveHour: null, sevenDay: null, fetchedAtMs: null, nextPollAtMs: null },
+  usage: { status: 'unavailable', reason: null, fiveHour: null, sevenDay: null, fetchedAtMs: null, nextPollAtMs: null, fiveHourFullAtMs: null },
 };
 let snap = EMPTY;
 let lastWidth = 0;
