@@ -20,7 +20,7 @@ describe('fixture decode', () => {
 
 describe('layout', () => {
   it('a single subagent keeps its mini when minis fold; two or more fold into a badge', () => {
-    const one = { id: 'x', type: 't', state: 'running' as AgentState, tool: null, startedAtMs: 0 };
+    const one = { id: 'x', type: 't', state: 'running' as AgentState, tool: null, startedAtMs: 0, label: null };
     expect(folds(1, true)).toBe(false);
     expect(folds(2, true)).toBe(true);
     expect(folds(2, false)).toBe(false);
@@ -36,7 +36,7 @@ describe('layout', () => {
     expect(buildLayout(withSessions(ss, 1000)).more).toEqual({ count: 1, needsYou: false });
   });
   it('collapses c1..c4 in order as the budget shrinks', () => {
-    const one = { id: 'x', type: 't', state: 'running' as AgentState, tool: null, startedAtMs: 0 };
+    const one = { id: 'x', type: 't', state: 'running' as AgentState, tool: null, startedAtMs: 0, label: null };
     const sub = [one, { ...one, id: 'y' }];
     const ss = ['a', 'b', 'c', 'd', 'e'].map(i => sess(i, 'typing', 0, sub));
     const L = (b: number) => buildLayout(withSessions(ss, b));

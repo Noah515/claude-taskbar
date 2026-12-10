@@ -1,5 +1,5 @@
 // Pure HTML for the hover card.
-import type { AgentState, SessionView, Stats } from './contract';
+import type { AgentState, SessionView, Stats, SubagentView } from './contract';
 import { compact } from './statsView';
 
 export type SessionSpend = Stats['bySession'][string];
@@ -16,6 +16,21 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-dig
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const toolLine = (t: { name: string; target: string | null } | null) => (t ? `${t.name}${t.target ? ' ' + t.target : ''}` : '');
 
+const TYPE_NAMES: Record<string, string> = { 'general-purpose': 'Agent', explore: 'Explore', plan: 'Plan' };
+
+/** Row text: the spawn description when present, else a readable type name. */
+export function subagentName(a: Pick<SubagentView, 'type' | 'label'>): string {
+  if (a.label?.trim()) return a.label.trim();
+  const known = TYPE_NAMES[a.type.toLowerCase()];
+  return known ?? a.type.replace(/[-_]+/g, ' ').split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+/** Names for a list of rows; rows whose text would be identical get " 1", " 2", ... */
+export function subagentNames(list: Pick<SubagentView, 'type' | 'label'>[]): string[] {
+  const base = list.map(subagentName), seen: Record<string, number> = {};
+  return base.map(n => (base.filter(x => x === n).length > 1 ? `${n} ${(seen[n] = (seen[n] ?? 0) + 1)}` : n));
+}
+
 export function cardHtml(s: SessionView, now: number, dpr: number, spend?: SessionSpend): string {
   const need = s.state === 'needs-permission';
   const live = !['asleep', 'done', 'stale'].includes(s.state);
@@ -23,10 +38,8 @@ export function cardHtml(s: SessionView, now: number, dpr: number, spend?: Sessi
   const tool = need && s.pending ? toolLine({ name: s.pending.toolName ?? '', target: s.pending.target }) : toolLine(s.tool);
   const meta = s.adopted ? 'started before widget · elapsed unknown'
     : [s.contextPct != null ? `context ${s.contextPct}%` : '', `started ${clock(s.startedAtMs)}`].filter(Boolean).join(' · ');
-  // same-type subagents get an index so rows are distinguishable (the payload has no description)
-  const dup = (type: string) => s.subagents.filter(a => a.type === type).length > 1;
-  const seen: Record<string, number> = {};
-  const subs = s.subagents.slice(0, 6).map(a => `${sprite(`mini-${miniKind(a.state)}`, 14, dpr)}<span class="t">${esc(a.type)}${dup(a.type) ? ` ${(seen[a.type] = (seen[a.type] ?? 0) + 1)}` : ''}</span><span class="s">${LABEL[a.state]}</span><span class="e">${mmss(now - a.startedAtMs)}</span>`).join('');
+  const names = subagentNames(s.subagents.slice(0, 6));
+  const subs = s.subagents.slice(0, 6).map((a, i) => `${sprite(`mini-${miniKind(a.state)}`, 14, dpr)}<span class="t" title="${esc(names[i])}">${esc(names[i])}</span><span class="s">${LABEL[a.state]}</span><span class="e">${mmss(now - a.startedAtMs)}</span>`).join('');
   const hint = need ? 'Click to answer in the terminal' : s.canFocus ? 'Click to open this terminal' : 'Click to look for this terminal (best effort)';
   return `<div class="hd"><b>${esc(s.project)}</b><span class="st${need ? ' need' : ''}">${LABEL[s.state]}${turn}</span></div>`
     + (tool ? `<div class="tool" title="${esc(tool)}">${esc(tool)}</div>` : '')

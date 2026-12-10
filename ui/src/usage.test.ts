@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
 import type { Snapshot, UsageView } from './contract';
 import { fmtDuration, meter } from './usage';
-import { cardHtml } from './cardView';
+import { cardHtml, subagentName, subagentNames } from './cardView';
 import { statsHtml } from './statsView';
 
 const snap = fixture as unknown as Snapshot;
@@ -42,16 +42,21 @@ describe('hover card', () => {
     expect(h).toContain('api-server');
     expect(h).toContain('needs you');
     expect(h).toContain('Bash npm test');
-    expect(h).toContain('Explore');
+    expect(h).toContain('Find usage of the poller');
     expect(h).not.toContain('context');
     expect(h).toContain('Click to answer in the terminal');
   });
-  it('numbers subagents that share a type', () => {
-    const a = snap.sessions[0].subagents[0];
-    const h = cardHtml({ ...snap.sessions[0], subagents: [a, { ...a, id: 'b' }] }, 0, 1);
-    expect(h).toContain('Explore 1');
-    expect(h).toContain('Explore 2');
-    expect(cardHtml(snap.sessions[0], 0, 1)).not.toContain('Explore 1');
+  it('names subagent rows: label first, prettified type otherwise, numbers only identical text', () => {
+    const s = (type: string, label: string | null = null) => ({ type, label });
+    expect(subagentName(s('general-purpose'))).toBe('Agent');
+    expect(subagentName(s('explore'))).toBe('Explore');
+    expect(subagentName(s('Plan'))).toBe('Plan');
+    expect(subagentName(s('code-reviewer'))).toBe('Code Reviewer');
+    expect(subagentName(s('explore', 'Search auth middleware'))).toBe('Search auth middleware');
+    expect(subagentNames([s('explore', 'A'), s('explore', 'B')])).toEqual(['A', 'B']);
+    expect(subagentNames([s('explore'), s('explore'), s('plan')])).toEqual(['Explore 1', 'Explore 2', 'Plan']);
+    const h = cardHtml({ ...snap.sessions[0], subagents: [{ ...snap.sessions[0].subagents[0], label: 'Search auth middleware' }] }, 0, 1);
+    expect(h).toContain('title="Search auth middleware"');
   });
   it('shows per-session tokens and cost only when known', () => {
     const s = snap.sessions[0];
