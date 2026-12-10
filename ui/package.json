@@ -1,0 +1,14 @@
+{
+  "name": "claude-taskbar-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": { "@tauri-apps/api": "^2" },
+  "devDependencies": { "typescript": "^5", "vite": "^7", "vitest": "^3" }
+}

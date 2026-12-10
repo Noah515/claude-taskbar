@@ -1,0 +1,122 @@
+{
+ "asleep": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 4,
+  "fps": 2
+ },
+ "thinking": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 4,
+  "fps": 3
+ },
+ "typing": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 4,
+  "fps": 8
+ },
+ "searching": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 4,
+  "fps": 4
+ },
+ "running": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 4,
+  "fps": 8
+ },
+ "needs-permission": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 4,
+  "fps": 5
+ },
+ "done": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 4,
+  "fps": 6
+ },
+ "error": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 2,
+  "fps": 2
+ },
+ "stale": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 1,
+  "fps": 1
+ },
+ "overlay-sweat": {
+  "size": [
+   24,
+   24
+  ],
+  "frames": 4,
+  "fps": 3
+ },
+ "mini-asleep": {
+  "size": [
+   14,
+   14
+  ],
+  "frames": 2,
+  "fps": 2
+ },
+ "mini-working": {
+  "size": [
+   14,
+   14
+  ],
+  "frames": 2,
+  "fps": 4
+ },
+ "mini-thinking": {
+  "size": [
+   14,
+   14
+  ],
+  "frames": 3,
+  "fps": 3
+ },
+ "mini-needs-permission": {
+  "size": [
+   14,
+   14
+  ],
+  "frames": 2,
+  "fps": 5
+ },
+ "mini-done": {
+  "size": [
+   14,
+   14
+  ],
+  "frames": 2,
+  "fps": 6
+ }
+}

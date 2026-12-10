@@ -1,0 +1,8 @@
+# Copies design sprites + tokens into ui/public (single source stays in design/).
+$root = Split-Path -Parent $PSScriptRoot
+$pub = Join-Path $root 'ui\public'
+New-Item -ItemType Directory -Force (Join-Path $pub 'sprites') | Out-Null
+Copy-Item (Join-Path $root 'design\sprites\*.png') (Join-Path $pub 'sprites') -Force
+Copy-Item (Join-Path $root 'design\sprites\states.json') (Join-Path $pub 'sprites') -Force
+Copy-Item (Join-Path $root 'design\tokens.css') $pub -Force
+Write-Host "synced design -> $pub"
