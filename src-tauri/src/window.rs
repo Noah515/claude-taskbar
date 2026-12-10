@@ -18,7 +18,7 @@ const TOOLWINDOW: isize = 0x80;
 const TOPMOST: H = -1;
 const FLAGS_ASSERT: u32 = 0x1 | 0x2 | 0x10 | 0x200; // NOMOVE NOSIZE NOACTIVATE NOOWNERZORDER
 const FLAGS_PLACE: u32 = 0x10 | 0x200;
-const CARD_IDLE_DESTROY: Duration = Duration::from_secs(60);
+const CARD_IDLE_DESTROY: Duration = Duration::from_secs(600);
 const MARGIN_LOGICAL: f32 = 8.0;
 /// Must match additionalBrowserArgs in tauri.conf.json: windows with different args cannot share a WebView2 process.
 /// --disable-gpu drops about 30 MB (the GPU process) and transparency still renders.
