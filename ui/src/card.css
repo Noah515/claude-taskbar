@@ -22,3 +22,8 @@ html, body { background: transparent; overflow: hidden; user-select: none; curso
 .hrs i.pk { background: var(--text); }
 .axis { display: flex; justify-content: space-between; color: var(--text-3); font-size: 10px; margin-top: 3px; }
 .ft { margin-top: 10px; display: flex; justify-content: space-between; color: var(--text-2); font-size: 12px; }
+#card.in { animation: fade-in 120ms ease-out; }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #card.in { animation: none; } }
+.hd b { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pd { flex: none; width: 8px; height: 8px; border-radius: 50%; }

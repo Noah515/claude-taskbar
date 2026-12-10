@@ -20,10 +20,13 @@ function apply(s: Snapshot | null) {
 
 const slotOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('.ag');
 
-// meter click opens the stats popover (closing is click-outside / Esc)
+// meter click toggles the stats popover (also closes on click-outside / Esc, reported by `card_hidden`)
+let statsOpen = false;
 root.addEventListener('click', e => {
   const use = (e.target as HTMLElement).closest<HTMLElement>('.use');
   if (!use) return;
+  statsOpen = !statsOpen;
+  if (!statsOpen) { void invoke('hide_card'); return; }
   const req: CardRequest = { kind: 'stats', anchorX: Math.round(use.getBoundingClientRect().left), ...STATS_CARD };
   void invoke('show_card', { req });
 });
@@ -46,6 +49,7 @@ root.addEventListener('pointerover', e => {
     const s = snap.sessions.find(x => x.id === id);
     if (!s) return;
     const req: CardRequest = { kind: 'agent', sessionId: id, anchorX: Math.round(el.getBoundingClientRect().left), width: 268, height: cardHeight(s) };
+    statsOpen = false;
     void invoke('show_card', { req });
   }, 200);
 });
@@ -53,12 +57,13 @@ root.addEventListener('pointerout', e => {
   const el = slotOf(e);
   if (!el || el.contains(e.relatedTarget as Node)) return;
   clearTimeout(showT); clearTimeout(hideT);
-  hideT = window.setTimeout(() => void invoke('hide_card'), 100);
+  hideT = window.setTimeout(() => { if (!statsOpen) void invoke('hide_card'); }, 100); // an open popover stays
 });
 
 async function start() {
   if (import.meta.env.DEV && location.search.includes('mock')) await (await import('./mock')).installMock();
   await listen<Snapshot>('snapshot', e => apply(e.payload));
+  await listen('card_hidden', () => { statsOpen = false; });
   apply(await invoke<Snapshot | null>('get_snapshot'));
   setInterval(() => apply(snap), 60_000); // reset countdown; keyed patching only touches the meter
 }

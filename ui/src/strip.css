@@ -18,16 +18,18 @@ html, body { background: transparent; overflow: hidden; user-select: none; curso
 .v.warn { color: var(--warn); } .v.crit { color: var(--crit); }
 .use.na { display: block; color: var(--text-3); line-height: 1.35; min-width: 96px; }
 .use.na small { display: block; font-size: 11px; }
-.ag { display: flex; flex-direction: column; align-items: center; min-width: 34px; padding: 3px 1px 2px; border-radius: var(--r-1); position: relative; }
+.ag { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 44px; padding: 0 4px 6px; border-radius: var(--r-1); position: relative; }
 .ag:hover { background: var(--hover); }
+/* running line: project hue; 3 px amber when the session (or a child) needs you */
+.ag:not([data-id=""])::after { content: ""; position: absolute; left: 1px; right: 1px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--proj); transition: background-color 150ms; }
+.ag.need::after { height: 3px; background: var(--line-need); }
 .row1 { display: flex; align-items: center; gap: 2px; height: 24px; }
-.nm { font-size: 11px; line-height: 13px; margin-top: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--text-2); padding: 0 2px; border-radius: var(--r-1); }
-.ag.need .nm { background: var(--chip-bg); color: var(--chip-fg); font-weight: 600; box-shadow: 0 0 0 1px var(--chip-edge); }
-.minis { display: grid; grid-template-columns: repeat(2, 14px); grid-auto-rows: 12px; margin-left: -2px; }
+.nm { font-size: 10px; line-height: 12px; white-space: nowrap; overflow: hidden; color: var(--text-2); }
+.minis { display: grid; grid-template-columns: repeat(2, 14px); grid-auto-rows: 12px; }
 .pw { position: relative; width: 24px; height: 24px; display: grid; place-items: center; }
 .ov { position: absolute; }
 .dot { position: absolute; right: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--chip-bg); box-shadow: 0 0 0 1px var(--chip-fg); }
-.badge { display: flex; align-items: center; gap: 1px; height: 14px; margin-left: 1px; padding: 0 3px 0 0; border-radius: var(--r-1); background: var(--hover); font: 600 10px/14px var(--font); color: var(--text-2); font-variant-numeric: tabular-nums; }
-.more { width: 28px; height: 20px; margin-left: 2px; border-radius: var(--r-1); background: var(--hover); display: grid; place-items: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.badge { display: flex; align-items: center; gap: 1px; height: 14px; padding: 0 3px 0 0; border-radius: var(--r-1); background: var(--hover); font: 600 10px/14px var(--font); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.more { width: 28px; height: 20px; border-radius: var(--r-1); background: var(--hover); display: grid; place-items: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .more.need { background: var(--chip-bg); color: var(--chip-fg); box-shadow: 0 0 0 1px var(--chip-edge); }
+@media (prefers-reduced-motion: reduce) { .ag::after { transition: none; } }

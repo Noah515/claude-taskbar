@@ -1,4 +1,4 @@
-// Browser-only dev mode: ?mock[&states=needs-permission,typing,...][&theme=light][&budget=360][&usage=unavailable|stale][&subs=N][&card=0]
+// Browser-only dev mode: ?mock[&states=needs-permission,typing,...][&theme=light][&budget=360][&usage=unavailable|stale][&subs=N][&long=1][&card=0]
 import { mockIPC } from '@tauri-apps/api/mocks';
 import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
 import type { AgentState, Snapshot, Stats } from './contract';
@@ -8,7 +8,8 @@ const STATS: Stats = {
   estCostUsd: 11.46, hourly: [0, 0, 0, 0, 0, 0, 1, 0, 2, 5, 8, 7, 4, 6, 9, 12, 8, 5, 3, 6, 2, 1, 0, 0], busiestHour: 15, streakDays: 12, unpricedModels: [], priceTableVersion: 'mock', computing: false,
   bySession: { 's-1': { tokens: 1_240_000, estCostUsd: 3.82, messages: 21 } },
 };
-const NAMES = ['api-server', 'dotfiles', 'web-app', 'pcb-notes', 'scratch', 'notes'];
+const NAMES = ['api-server', 'dotfiles', 'claude-taskbar', 'pcb-notes', 'web-app', 'scratch'];
+const LONG = ['api-server-backend', 'dotfiles-and-config', 'claude-taskbar-ui', 'pcb-notes-archive', 'web-app-frontend', 'scratch-experiments'];
 
 export async function installMock() {
   document.body.style.background = 'var(--bar)'; // stands in for the taskbar
@@ -25,8 +26,8 @@ export async function installMock() {
   if (snap.usage.nextPollAtMs) snap.usage.nextPollAtMs += d;
 
   const states = q.get('states') === 'none' ? [] : (q.get('states')?.split(',') as AgentState[] | undefined);
-  if (states) snap.sessions = states.map((state, i) => ({ ...snap.sessions[0], id: `m${i}`, project: NAMES[i % 6], state, startedAtMs: snap.sessions[0].startedAtMs + i }));
-  if (q.get('subs')) for (const s of snap.sessions) s.subagents = Array.from({ length: +q.get('subs')! }, (_, i) => ({ ...fixture.sessions[0].subagents[0], id: `a${i}`, state: (['searching', 'running', 'thinking'] as const)[i % 3], tool: null, startedAtMs: Date.now() - 42_000 * (i + 1) }));
+  if (states) snap.sessions = states.map((state, i) => ({ ...snap.sessions[0], id: `m${i}`, project: (q.get('long') ? LONG : NAMES)[i % 6], state, startedAtMs: snap.sessions[0].startedAtMs + i }));
+  if (q.get('subs')) for (const s of snap.sessions) s.subagents = Array.from({ length: +q.get('subs')! }, (_, i) => ({ ...fixture.sessions[0].subagents[0], id: `a${i}`, label: ['Search auth middleware', null, 'Review the migration plan and list risky changes'][i % 3], type: ['general-purpose', 'explore', 'plan'][i % 3], state: (['searching', 'running', 'thinking'] as const)[i % 3], tool: null, startedAtMs: Date.now() - 42_000 * (i + 1) }));
   if (q.get('theme')) snap.theme = q.get('theme') as Snapshot['theme'];
   if (q.get('budget')) snap.budgetPx = +q.get('budget')!;
   if (q.get('pct')) snap.usage.fiveHour!.pct = +q.get('pct')!;

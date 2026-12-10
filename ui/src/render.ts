@@ -1,6 +1,6 @@
 // Snapshot -> DOM. Keyed patching so unchanged slots keep their CSS animation phase.
 import type { Snapshot, UsageView } from './contract';
-import { buildLayout, folds, type MiniKind, type Slot } from './layout';
+import { buildLayout, folds, HUES, publishHues, type MiniKind, type Slot } from './layout';
 import { meter } from './usage';
 
 const FRAMES: Record<string, [number, number]> = { // [frames, fps] from design/sprites/states.json
@@ -25,12 +25,12 @@ function meterHtml(u: UsageView, hideReset: boolean, now: number) {
   return `<div class="use" title="${esc(m.tip)}"><span class="v ${m.level}">${m.pct}%</span><span class="k">5h</span><div class="bar ${m.level}"><b style="width:${m.pct}%"></b></div>${hideReset ? '' : m.soon ? `<span class="r soon">limit in ${m.soon}</span>` : m.reset ? `<span class="r">resets ${m.reset}</span>` : ''}</div>`;
 }
 
-function slotHtml(s: Slot, o: { hideNames: boolean; foldMinis: boolean; dpr: number }) {
+function slotHtml(s: Slot, o: { showNames: boolean; foldMinis: boolean; dpr: number }) {
   const sweat = s.sweat ? sprite('overlay-sweat', 24, o.dpr, 'ov') : '';
   const dot = s.childDot ? '<i class="dot"></i>' : '';
   const minis = !s.miniCount ? '' : folds(s.miniCount, o.foldMinis) ? `<span class="badge" title="${s.miniCount} subagents">${mini('working', o.dpr)}${s.miniCount}</span>` : `<div class="minis">${s.minis.map(k => mini(k, o.dpr)).join('')}</div>`;
-  const name = ''; // no caption under sprites: project names live in the hover card
-  return `<div class="ag${s.chip ? ' need' : ''}" style="width:${s.width}px" data-id="${esc(s.id)}"${s.id ? '' : ' title="No Claude Code sessions running"'}><div class="row1"><div class="pw">${sprite(s.state, 24, o.dpr)}${sweat}${dot}</div>${minis}</div>${name}</div>`;
+  const name = o.showNames ? `<div class="nm">${esc(s.short)}</div>` : ''; // only when every name fits whole
+  return `<div class="ag${s.amber ? ' need' : ''}" style="width:${s.width}px;--proj:var(--proj-${HUES[s.color]})" data-id="${esc(s.id)}"${s.id ? '' : ' title="No Claude Code sessions running"'}><div class="row1"><div class="pw">${sprite(s.state, 24, o.dpr)}${sweat}${dot}</div>${minis}</div>${name}</div>`;
 }
 
 const cache = new Map<string, { el: HTMLElement; html: string }>();
@@ -49,16 +49,19 @@ function patch(parent: HTMLElement, items: { key: string; html: string }[]) {
 }
 
 let prevOrder: string[] = [];
+let prevHues: Map<string, number> | undefined;
 /** Draws the strip and returns its content width in logical px. */
 export function render(snap: Snapshot, root: HTMLElement, now = Date.now()) {
   const dpr = window.devicePixelRatio || 1;
-  const lay = buildLayout(snap, prevOrder);
+  const lay = buildLayout(snap, prevOrder, prevHues);
+  prevHues = lay.hues;
+  publishHues(lay.hues);
   prevOrder = lay.slots.map(s => s.id);
   document.documentElement.dataset.theme = snap.theme;
   root.classList.toggle('paused', !snap.visible);
   const meterEl = root.querySelector<HTMLElement>('#meter')!, agents = root.querySelector<HTMLElement>('#agents')!;
   patch(meterEl, [{ key: 'm', html: meterHtml(snap.usage, lay.hideReset, now) }]);
-  const o = { hideNames: lay.hideNames, foldMinis: lay.foldMinis, dpr };
+  const o = { showNames: lay.showNames, foldMinis: lay.foldMinis, dpr };
   patch(agents, [
     ...lay.slots.map(s => ({ key: s.id || 'empty', html: slotHtml(s, o) })),
     ...(lay.more ? [{ key: 'more', html: `<div class="more${lay.more.needsYou ? ' need' : ''}">+${lay.more.count}</div>` }] : []),
