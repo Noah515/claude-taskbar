@@ -44,9 +44,12 @@ pub fn spawn(sink: Box<dyn Fn(Snapshot) + Send>, on_notify: Box<dyn Fn(Notify) +
         let mut changed = false;
         loop {
             let mut batch = vec![];
-            match rx.recv_timeout(tick_due.saturating_duration_since(Instant::now())) {
+            // wake for the next hidden-permission deadline as well as the 5 s tick
+            let wake = reducer::next_deadline(&st).map(|d| Instant::now() + Duration::from_millis(d.saturating_sub(now_ms()) + 5));
+            let until = wake.map_or(tick_due, |w| w.min(tick_due));
+            match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
                 Ok(i) => batch.push(i),
-                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Timeout) => batch.push(Input::Refresh), // reduce() promotes anything now due
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             if let Some(t) = last_emit { if let Some(rest) = MIN_GAP.checked_sub(t.elapsed()) { std::thread::sleep(rest); } }

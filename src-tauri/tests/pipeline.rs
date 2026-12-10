@@ -48,12 +48,18 @@ fn basic_fixture_drives_the_expected_state_sequence() {
         assert!(r.starts_with("HTTP/1.1 200"), "{r}");
         assert!(r.contains("Content-Length: 0"), "empty body = no decision");
         let snap = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        seen.push(match snap.sessions.first() {
+        let name = |snap: &Snapshot| match snap.sessions.first() {
             Some(s) => serde_json::to_value(s.state).unwrap().as_str().unwrap().to_owned(),
             None => "gone".into(),
-        });
+        };
+        seen.push(name(&snap));
+        if step["event"]["hook_event_name"] == "PermissionRequest" {
+            // amber only appears once the 2.5 s grace period ends: the core wakes itself, no further input
+            let late = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            seen.push(name(&late));
+        }
     }
-    assert_eq!(seen, ["asleep", "thinking", "needs-permission", "thinking", "done", "gone"]);
+    assert_eq!(seen, ["asleep", "thinking", "thinking", "needs-permission", "thinking", "done", "gone"]);
 }
 
 #[test]

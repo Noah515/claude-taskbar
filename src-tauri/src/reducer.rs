@@ -11,6 +11,7 @@ const SUB_QUIET_MS: u64 = 5 * 60_000;
 const ADOPTED_STALE_MS: u64 = 30 * 60_000;
 const SWEAT_FRESH_MS: u64 = 15 * 60_000;
 const ENDED_MEMORY_MS: u64 = 60_000;
+pub const PERMISSION_GRACE_MS: u64 = 2_500;
 
 pub fn category(tool: &str) -> AgentState {
     match tool {
@@ -70,17 +71,18 @@ fn agent_event(h: &Hook, slot: Slot, open: &mut Vec<OpenTool>, now: u64) -> Opti
                 }
             }
             *slot.tool = Some(ToolView { name, target: target(&h.tool_input) });
-            if slot.pending.is_none() { *slot.state = cat; }
+            if slot.pending.as_ref().is_none_or(|p| p.due_ms.is_some()) { *slot.state = cat; }
             None
         }
         H::PermissionRequest => {
             let new = Pending { tool_name: h.tool_name.clone(), tool_use_id: h.tool_use_id.clone(),
-                input: h.tool_input.clone(), notified: true, needs_input: false, since_ms: now };
-            *slot.state = NeedsPermission;
+                input: h.tool_input.clone(), notified: true, needs_input: false, since_ms: now, due_ms: None };
             match slot.pending {
                 Some(p) if p.tool_name.is_none() && !p.needs_input => { *p = new; None } // fills a Notification-made stub
                 Some(p) if p.tool_name == new.tool_name && p.input == new.input => None,
-                _ => { *slot.pending = Some(new); Some(NotifyKind::Permission) }
+                Some(_) => { *slot.pending = Some(new); *slot.state = NeedsPermission; Some(NotifyKind::Permission) }
+                // first request: stays invisible until promote() finds it still unresolved after the grace period
+                None => { *slot.pending = Some(Pending { due_ms: Some(now + PERMISSION_GRACE_MS), ..new }); None }
             }
         }
         H::PostToolUse | H::PostToolUseFailure | H::PermissionDenied => {
@@ -94,7 +96,7 @@ fn agent_event(h: &Hook, slot: Slot, open: &mut Vec<OpenTool>, now: u64) -> Opti
             None
         }
         H::Notification => {
-            let blank = || Pending { tool_name: None, tool_use_id: None, input: None, notified: true, needs_input: false, since_ms: now };
+            let blank = || Pending { tool_name: None, tool_use_id: None, input: None, notified: true, needs_input: false, since_ms: now, due_ms: None };
             match h.notification_type.as_deref() {
                 Some("permission_prompt") if slot.pending.is_none() => {
                     *slot.pending = Some(blank());
@@ -311,7 +313,41 @@ fn usage_alerts(st: &mut State, u: &UsageView, now: u64, fx: &mut Vec<Effect>) {
     st.usage_alert = Some((window, warned));
 }
 
+/// Earliest moment a hidden permission request becomes visible; the core loop wakes then.
+pub fn next_deadline(st: &State) -> Option<u64> {
+    st.sessions.iter().flat_map(|s| s.pending.iter().chain(s.subagents.iter().filter_map(|a| a.pending.as_ref())))
+        .filter_map(|p| p.due_ms).min()
+}
+
+/// Hidden permission requests still unresolved after the grace period turn amber and notify, once.
+fn promote(st: &mut State, now: u64, fx: &mut Vec<Effect>) {
+    let sounds = st.sounds;
+    for s in &mut st.sessions {
+        let due = |p: &Option<Pending>| p.as_ref().is_some_and(|p| p.due_ms.is_some_and(|d| d <= now));
+        if due(&s.pending) {
+            s.pending.as_mut().unwrap().due_ms = None;
+            s.own = NeedsPermission;
+            fx.push(Effect::Changed);
+            fx.push(Effect::Notify(notify_for(s, NotifyKind::Permission, None, sounds)));
+        }
+        for i in 0..s.subagents.len() {
+            if due(&s.subagents[i].pending) {
+                s.subagents[i].pending.as_mut().unwrap().due_ms = None;
+                s.subagents[i].state = NeedsPermission;
+                fx.push(Effect::Changed);
+                fx.push(Effect::Notify(notify_for(s, NotifyKind::Permission, Some(i), sounds)));
+            }
+        }
+    }
+}
+
 pub fn reduce(state: &mut State, input: Input, now_ms: u64) -> Vec<Effect> {
+    let mut fx = reduce_input(state, input, now_ms);
+    promote(state, now_ms, &mut fx);
+    fx
+}
+
+fn reduce_input(state: &mut State, input: Input, now_ms: u64) -> Vec<Effect> {
     match input {
         Input::Hook(h) => hook(state, h, now_ms),
         Input::Tick(f) => tick(state, f, now_ms),
@@ -339,7 +375,8 @@ fn session_view(s: &Session) -> SessionView {
         .chain(s.subagents.iter().map(|a| (a.state, false, a.last_event_ms)))
         .max_by_key(|&(st, own, last)| (rank(st), own, last))
         .map(|x| x.0).unwrap_or(s.own);
-    let pend = s.pending.as_ref().or_else(|| s.subagents.iter().find_map(|a| a.pending.as_ref()));
+    let shown = |p: &&Pending| p.due_ms.is_none();
+    let pend = s.pending.as_ref().filter(shown).or_else(|| s.subagents.iter().find_map(|a| a.pending.as_ref().filter(shown)));
     SessionView {
         id: s.id.clone(), project: s.project.clone(), cwd: s.cwd.clone(), state: best, own_state: s.own,
         child_needs_you: s.subagents.iter().any(|a| a.state == NeedsPermission),
@@ -369,6 +406,12 @@ mod tests {
         let h = Hook::parse(&v).unwrap().expect("known event");
         reduce(st, Input::Hook(h), now)
     }
+    /// a PermissionRequest followed by the end of the grace period
+    fn evp(st: &mut State, v: Value, now: u64) -> Vec<Effect> {
+        let mut fx = ev(st, v, now);
+        fx.extend(reduce(st, Input::Refresh, now + PERMISSION_GRACE_MS));
+        fx
+    }
     fn sess<'a>(st: &'a State, id: &str) -> &'a Session { st.sessions.iter().find(|s| s.id == id).unwrap() }
     fn notifies(fx: &[Effect]) -> Vec<&Notify> {
         fx.iter().filter_map(|e| if let Effect::Notify(n) = e { Some(n) } else { None }).collect()
@@ -383,7 +426,7 @@ mod tests {
         ev(st, json!({"hook_event_name":"PreToolUse","session_id":"s1","tool_name":tool,"tool_use_id":id,"tool_input":input}), now);
     }
     fn perm(st: &mut State, tool: &str, input: Value, now: u64) -> Vec<Effect> {
-        ev(st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":tool,"tool_input":input}), now)
+        evp(st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":tool,"tool_input":input}), now)
     }
     fn plain(st: &mut State, name: &str, now: u64) -> Vec<Effect> {
         ev(st, json!({"hook_event_name":name,"session_id":"s1"}), now)
@@ -487,7 +530,7 @@ mod tests {
     }
     #[test] fn row_post_tool_use_clears_matching_amber_by_id() {
         let mut st = started();
-        ev(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":"Bash","tool_use_id":"A","tool_input":{"command":"x"}}), 1);
+        evp(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":"Bash","tool_use_id":"A","tool_input":{"command":"x"}}), 1);
         ev(&mut st, json!({"hook_event_name":"PostToolUse","session_id":"s1","tool_name":"Bash","tool_use_id":"B","tool_input":{"command":"x"}}), 2);
         assert_eq!(sess(&st, "s1").own, NeedsPermission, "different id = parallel tool");
         ev(&mut st, json!({"hook_event_name":"PostToolUse","session_id":"s1","tool_name":"Bash","tool_use_id":"A"}), 3);
@@ -587,7 +630,7 @@ mod tests {
         assert_eq!(s.own, Thinking);
         assert_eq!(s.subagents[0].state, Searching);
         assert_eq!(s.subagents[0].tool.as_ref().unwrap().target.as_deref(), Some("usage"));
-        let fx = ev(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","agent_id":"a1","tool_name":"Bash","tool_input":{"command":"x"}}), 4);
+        let fx = evp(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","agent_id":"a1","tool_name":"Bash","tool_input":{"command":"x"}}), 4);
         assert!(notifies(&fx)[0].subagent);
         let v = &snapshot(&st, 5, &SnapshotEnv::default()).sessions[0];
         assert_eq!((v.state, v.own_state, v.child_needs_you), (NeedsPermission, Thinking, true));
@@ -705,6 +748,37 @@ mod tests {
         assert_eq!(s.subagents[4].label, None);
         assert_eq!(snapshot(&st, 3, &SnapshotEnv::default()).sessions[0].subagents[0].label.as_deref(), Some("Audit the installer"));
     }
+    #[test] fn permission_request_is_invisible_during_the_grace_period_and_cancelled_silently_when_approved() {
+        let mut st = started();
+        pre(&mut st, "Bash", "b1", json!({"command":"ls"}), 1_000);
+        let fx = ev(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":"Bash","tool_use_id":"b1","tool_input":{"command":"ls"}}), 1_100);
+        assert!(notifies(&fx).is_empty());
+        assert_eq!(sess(&st, "s1").own, Running, "still showing the working state");
+        assert!(snapshot(&st, 1_200, &SnapshotEnv::default()).sessions[0].pending.is_none());
+        assert_eq!(next_deadline(&st), Some(1_100 + PERMISSION_GRACE_MS));
+        assert!(notifies(&reduce(&mut st, Input::Refresh, 3_000)).is_empty(), "inside the grace");
+        assert_eq!(sess(&st, "s1").own, Running);
+        ev(&mut st, json!({"hook_event_name":"PostToolUse","session_id":"s1","tool_name":"Bash","tool_use_id":"b1"}), 3_300);
+        assert_eq!(next_deadline(&st), None);
+        assert!(notifies(&reduce(&mut st, Input::Refresh, 9_000)).is_empty(), "approved: never amber, no notify");
+        assert_eq!(sess(&st, "s1").own, Thinking);
+    }
+    #[test] fn unresolved_permission_request_turns_amber_after_the_grace_with_one_notify() {
+        let mut st = started();
+        ev(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":"Bash","tool_input":{"command":"rm x"}}), 1_000);
+        assert!(notifies(&reduce(&mut st, Input::Refresh, 3_499)).is_empty());
+        let fx = reduce(&mut st, Input::Refresh, 3_500);
+        assert_eq!(notifies(&fx).len(), 1);
+        assert_eq!(sess(&st, "s1").own, NeedsPermission);
+        assert_eq!(snapshot(&st, 3_500, &SnapshotEnv::default()).sessions[0].pending.as_ref().unwrap().tool_name.as_deref(), Some("Bash"));
+        assert!(notifies(&reduce(&mut st, Input::Refresh, 9_000)).is_empty(), "exactly one");
+        // Stop inside the grace cancels too
+        let mut st = started();
+        ev(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","tool_name":"Bash","tool_input":{}}), 1_000);
+        plain(&mut st, "Stop", 1_500);
+        assert!(notifies(&reduce(&mut st, Input::Refresh, 9_000)).is_empty());
+        assert_eq!(next_deadline(&st), None);
+    }
     #[test] fn row_tick_amber_never_times_out() {
         let mut st = started();
         perm(&mut st, "Bash", json!({}), 0);
@@ -799,7 +873,7 @@ mod tests {
         assert_eq!(agg(&st), Searching, "active beats thinking");
         pre(&mut st, "Edit", "e", json!({}), 4);
         assert_eq!(agg(&st), Typing, "own tool wins ties");
-        ev(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","agent_id":"a","tool_name":"Bash"}), 5);
+        evp(&mut st, json!({"hook_event_name":"PermissionRequest","session_id":"s1","agent_id":"a","tool_name":"Bash"}), 5);
         assert_eq!(agg(&st), NeedsPermission);
         let mut st2 = started();
         plain(&mut st2, "StopFailure", 1);

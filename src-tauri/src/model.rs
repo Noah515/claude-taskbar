@@ -99,6 +99,8 @@ pub struct Pending {
     pub needs_input: bool,
     /// when the prompt appeared (ms), to tell a later interrupt marker from an old one
     pub since_ms: u64,
+    /// grace period: until this time a PermissionRequest stays invisible (auto-mode classifiers approve within seconds)
+    pub due_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
