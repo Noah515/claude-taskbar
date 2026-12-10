@@ -1,0 +1,6 @@
+{"delayMs":0,"event":{"hook_event_name":"SessionStart","session_id":"demo-1","cwd":"C:\\demo\\api-server","source":"startup","widget":{"claude_pid":null,"claude_created_ms":null,"window_pid":null,"hwnd":null}}}
+{"delayMs":2500,"event":{"hook_event_name":"UserPromptSubmit","session_id":"demo-1","cwd":"C:\\demo\\api-server"}}
+{"delayMs":3000,"event":{"hook_event_name":"PermissionRequest","session_id":"demo-1","tool_name":"Bash","tool_input":{"command":"npm test","description":"Run tests"}}}
+{"delayMs":5000,"event":{"hook_event_name":"PostToolUse","session_id":"demo-1","tool_name":"Bash","tool_use_id":"toolu_demo1","tool_input":{"command":"npm test","description":"Run tests"}}}
+{"delayMs":3000,"event":{"hook_event_name":"Stop","session_id":"demo-1","background_tasks":[]}}
+{"delayMs":16000,"event":{"hook_event_name":"SessionEnd","session_id":"demo-1","reason":"prompt_input_exit"}}
