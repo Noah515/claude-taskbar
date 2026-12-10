@@ -43,7 +43,7 @@ Full layout (left-aligned, x=12), widths in logical px:
 4. **"+N" chip** (32 px) when sessions are folded; amber if a hidden session needs you.
 5. A subagent in needs-permission puts a 6 px **amber dot** on its parent sprite.
 **Collapse order** (apply in this order, stop as soon as the strip fits; the mockup's 360 px scene shows c1+c2+c3 together, 5 slots + "+1" = ~345 px):
-- **c1** folder names hidden (slot = sprite only, 34 px); the amber slot keeps its name as the chip. Hover card still names the project.
+- **c1** short names hidden (slot = sprite + line only). The amber slot no longer keeps a name chip: it is identified by the amber line, the wave and the hover card.
 - **c2** subagent minis fold into one count badge (`+4`, 16 px) beside the parent.
 - **c3** meter drops its `resets` line (95 -> ~52 px; reset time moves to the tooltip).
 - **c4** fewer slots: lowest-urgency sessions fold into "+N" (always shown if any are folded).
@@ -51,6 +51,13 @@ Full layout (left-aligned, x=12), widths in logical px:
 Needs-permission: the name becomes an **amber chip**, Pip waves with a "!" mark.
 Zero sessions: meter plus one sleeping sprite, NO caption under it (the name slot stays empty); hover `No Claude Code sessions running`; nothing else animates.
 Usage unavailable: grey `usage unavailable` over `retrying in 4 min`, where the number is the real backoff to the next poll; if the next try time is unknown, `last updated 12 min ago` instead. Agents unaffected.
+
+## Session grouping line (replaces the captions under sprites)
+Captions truncated, so each session group (main sprite + its minis) sits on a **2 px running line** like the native Windows 11 taskbar indicator.
+- Line: full width of the group, 1 px inset each side, 2 px radius, 2 px tall (native is 3 px; 2 keeps it quieter under 24 px sprites). **Needs-permission: the line turns amber and is 3 px**, so the alert does not depend on colour alone (the wave, "!" and chime already repeat it). Gap between groups: 10 px.
+- Colour = project: one of 6 hues from the folder name, tokens `--proj-teal|blue|violet|green|pink|slate` (dark and light values in tokens.css; amber `--line-need`, red is never used). **Assign by hash but resolve collisions**: take the hash's preferred hue, and if a live session already holds it, take the next free one, kept while that session lives. A plain hash of 5 sessions into 6 colours collides most of the time.
+- Colour-blind safety (`tools/cvd.py`, Machado simulation): all 6 hues are >= 3:1 on both bars. Hues are staggered in lightness (violet light, blue dark; teal mid, slate grey) because lightness survives protan/deutan. Residual weak pairs: pink/slate and teal/slate (protan, deutan), light-theme green vs amber (deutan). So colour is never the only identity: group position is stable, the hover card names the project, and short names show (10 px) only when ALL fit whole, otherwise none.
+- Collapse order update: names (c1) are now the 10 px short names above and drop first; lines never collapse.
 
 ## Hover card and stats popover
 Both open **above** the taskbar, left-aligned to their anchor, 8 px gap, 150 ms ease-out (opacity + 4 px rise), close 100 ms after pointer leaves. Solid card (tokens), no blur.
