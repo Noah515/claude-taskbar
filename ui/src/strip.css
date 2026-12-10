@@ -27,11 +27,6 @@ html, body { background: transparent; overflow: hidden; user-select: none; curso
 .pw { position: relative; width: 24px; height: 24px; display: grid; place-items: center; }
 .ov { position: absolute; }
 .dot { position: absolute; right: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--chip-bg); box-shadow: 0 0 0 1px var(--chip-fg); }
-.sp { display: block; width: var(--px, 24px); height: var(--px, 24px); background: 0 0 / auto 100% no-repeat; image-rendering: pixelated;
-  animation: play calc(var(--n) / var(--fps) * 1s) steps(var(--n)) infinite; }
-@keyframes play { to { background-position-x: calc(var(--n) * var(--px, 24px) * -1); } }
-.paused .sp { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .sp { animation: none; } }
-.badge { min-width: 16px; height: 14px; border-radius: var(--r-1); background: var(--hover); font: 600 10px/14px var(--font); text-align: center; padding: 0 2px; color: var(--text-2); }
+.badge { display: flex; align-items: center; gap: 1px; height: 14px; margin-left: 1px; padding: 0 3px 0 0; border-radius: var(--r-1); background: var(--hover); font: 600 10px/14px var(--font); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .more { width: 28px; height: 20px; margin-left: 2px; border-radius: var(--r-1); background: var(--hover); display: grid; place-items: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .more.need { background: var(--chip-bg); color: var(--chip-fg); box-shadow: 0 0 0 1px var(--chip-edge); }

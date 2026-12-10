@@ -1,18 +1,36 @@
-// Browser-only dev mode: ?mock[&states=needs-permission,typing,...][&theme=light][&dpr unaffected]
+// Browser-only dev mode: ?mock[&states=needs-permission,typing,...][&theme=light][&budget=360][&usage=unavailable|stale][&subs=N][&card=0]
 import { mockIPC } from '@tauri-apps/api/mocks';
 import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
 import type { AgentState, Snapshot } from './contract';
+
+const NAMES = ['api-server', 'dotfiles', 'web-app', 'pcb-notes', 'scratch', 'notes'];
 
 export async function installMock() {
   document.body.style.background = 'var(--bar)'; // stands in for the taskbar
   const q = new URLSearchParams(location.search);
   const snap = structuredClone(fixture) as unknown as Snapshot;
-  const states = q.get('states')?.split(',') as AgentState[] | undefined;
-  if (states) snap.sessions = states.map((state, i) => ({ ...snap.sessions[i % snap.sessions.length], id: `m${i}`, project: ['api-server', 'dotfiles', 'web-app', 'pcb-notes', 'scratch', 'notes'][i % 6], state, startedAtMs: i }));
+  // fixture times are fixed; shift them so elapsed / countdown values look live
+  const d = Date.now() - snap.sessions[0].lastEventAtMs;
+  for (const s of snap.sessions) {
+    s.startedAtMs += d; s.lastEventAtMs += d; if (s.turnStartedAtMs) s.turnStartedAtMs += d;
+    for (const a of s.subagents) a.startedAtMs += d;
+  }
+  for (const w of [snap.usage.fiveHour, snap.usage.sevenDay]) if (w?.resetsAtMs) w.resetsAtMs += d;
+  if (snap.usage.fetchedAtMs) snap.usage.fetchedAtMs += d;
+  if (snap.usage.nextPollAtMs) snap.usage.nextPollAtMs += d;
+
+  const states = q.get('states') === 'none' ? [] : (q.get('states')?.split(',') as AgentState[] | undefined);
+  if (states) snap.sessions = states.map((state, i) => ({ ...snap.sessions[0], id: `m${i}`, project: NAMES[i % 6], state, startedAtMs: snap.sessions[0].startedAtMs + i }));
+  if (q.get('subs')) for (const s of snap.sessions) s.subagents = Array.from({ length: +q.get('subs')! }, (_, i) => ({ ...fixture.sessions[0].subagents[0], id: `a${i}`, state: (['searching', 'running', 'thinking'] as const)[i % 3], tool: null, startedAtMs: Date.now() - 42_000 * (i + 1) }));
   if (q.get('theme')) snap.theme = q.get('theme') as Snapshot['theme'];
   if (q.get('budget')) snap.budgetPx = +q.get('budget')!;
+  if (q.get('pct')) snap.usage.fiveHour!.pct = +q.get('pct')!;
+  if (q.get('usage') === 'unavailable') { snap.usage.status = 'unavailable'; snap.usage.reason = 'network'; snap.usage.fiveHour = null; snap.usage.sevenDay = null; snap.usage.nextPollAtMs = Date.now() + 4 * 60_000; }
+  if (q.get('usage') === 'stale') { snap.usage.status = 'stale'; snap.usage.fetchedAtMs = Date.now() - 12 * 60_000; }
+  const card = q.get('card');
   mockIPC(cmd => {
     if (cmd === 'get_snapshot') return snap;
-    if (cmd === 'focus_session') { console.log('focus_session'); return { ok: true, reason: null }; }
+    if (cmd === 'get_card') return card == null ? null : { kind: 'agent', sessionId: snap.sessions[+card]?.id, anchorX: 0, width: 268, height: 200 };
+    if (cmd === 'focus_session') return { ok: true, reason: null };
   }, { shouldMockEvents: true });
 }

@@ -1,26 +1,57 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { FocusResult, Snapshot } from './contract';
+import type { CardRequest, FocusResult, Snapshot } from './contract';
+import { cardHeight } from './layout';
 import { render } from './render';
 
 const root = document.getElementById('strip')!;
+// Shown until the first snapshot arrives (get_snapshot returns null before then).
+const EMPTY: Snapshot = {
+  v: 1, seq: 0, sessions: [], sweat: false, sounds: true, theme: 'dark', visible: true, budgetPx: 440, dpr: 1,
+  usage: { status: 'unavailable', reason: null, fiveHour: null, sevenDay: null, fetchedAtMs: null, nextPollAtMs: null },
+};
+let snap = EMPTY;
 let lastWidth = 0;
-function apply(s: Snapshot) {
-  const w = Math.ceil(render(s, root));
+function apply(s: Snapshot | null) {
+  snap = s ?? EMPTY;
+  const w = Math.ceil(render(snap, root));
   if (w !== lastWidth) { lastWidth = w; void invoke('set_strip_width', { width: w }); }
 }
 
-// click -> focus; pointerdown only, nowhere else
+const slotOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('.ag');
+
+// click -> focus; pointerdown only
 root.addEventListener('pointerdown', async e => {
-  const id = (e.target as HTMLElement).closest<HTMLElement>('.ag')?.dataset.id;
+  const id = slotOf(e)?.dataset.id;
   if (!id) return;
   const r = await invoke<FocusResult>('focus_session', { sessionId: id });
   if (!r.ok) console.warn('focus_session failed:', r.reason);
 });
 
+// hover card: open after 200 ms on a slot, close 100 ms after the pointer leaves
+let showT: number | undefined, hideT: number | undefined;
+root.addEventListener('pointerover', e => {
+  const el = slotOf(e), id = el?.dataset.id;
+  if (!el || !id || el.contains(e.relatedTarget as Node)) return;
+  clearTimeout(hideT); clearTimeout(showT);
+  showT = window.setTimeout(() => {
+    const s = snap.sessions.find(x => x.id === id);
+    if (!s) return;
+    const req: CardRequest = { kind: 'agent', sessionId: id, anchorX: Math.round(el.getBoundingClientRect().left), width: 268, height: cardHeight(s) };
+    void invoke('show_card', { req });
+  }, 200);
+});
+root.addEventListener('pointerout', e => {
+  const el = slotOf(e);
+  if (!el || el.contains(e.relatedTarget as Node)) return;
+  clearTimeout(showT); clearTimeout(hideT);
+  hideT = window.setTimeout(() => void invoke('hide_card'), 100);
+});
+
 async function start() {
   if (import.meta.env.DEV && location.search.includes('mock')) await (await import('./mock')).installMock();
   await listen<Snapshot>('snapshot', e => apply(e.payload));
-  apply(await invoke<Snapshot>('get_snapshot'));
+  apply(await invoke<Snapshot | null>('get_snapshot'));
+  setInterval(() => apply(snap), 60_000); // reset countdown; keyed patching only touches the meter
 }
 void start();

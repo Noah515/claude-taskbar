@@ -1,0 +1,15 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { background: transparent; overflow: hidden; user-select: none; cursor: default; }
+#card { width: 268px; background: var(--card); border: 1px solid var(--card-edge); border-radius: var(--r-2); box-shadow: var(--card-shadow);
+  color: var(--text); font: 13px/1.3 var(--font-text); padding: 12px 14px; }
+#card[hidden] { display: none; }
+.hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.hd b { font: 600 14px var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st { color: var(--text-2); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st.need { color: var(--warn); font-weight: 600; }
+.tool { margin-top: 8px; font: 12px/1.35 "Cascadia Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { margin-top: 4px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sub { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--card-edge); display: grid; grid-template-columns: 14px 1fr auto auto; gap: 4px 8px; align-items: center; font-size: 12px; }
+.sub .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub .s, .sub .e { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hint { margin-top: 10px; color: var(--text-3); font-size: 11px; }

@@ -25,11 +25,20 @@ export function order(sessions: SessionView[], prev: string[] = []): SessionView
     || (pos(a.id) >= 0 ? pos(a.id) - pos(b.id) : b.lastEventAtMs - a.lastEventAtMs));
 }
 
-const METER = 95, METER_COMPACT = 52, PAD = 12, GAP = 16, SLOT_GAP = 4, MORE = 32, BADGE = 16;
-function slotWidth(s: { chip: boolean; miniCount: number }, hideNames: boolean, foldMinis: boolean) {
+const METER = 95, METER_COMPACT = 52, PAD = 12, GAP = 16, SLOT_GAP = 4, MORE = 32, BADGE = 28;
+/** A single subagent always shows its own mini; the count badge is for two or more. */
+export const folds = (miniCount: number, foldMinis: boolean) => foldMinis && miniCount >= 2;
+function slotWidth(s: { id: string; chip: boolean; miniCount: number }, hideNames: boolean, foldMinis: boolean) {
+  if (!s.id) return 34; // empty state: sprite only
   if (!hideNames) return 58;
-  const minis = s.miniCount === 0 ? 0 : foldMinis ? BADGE : 26;
+  const minis = s.miniCount === 0 ? 0 : folds(s.miniCount, foldMinis) ? BADGE : s.miniCount === 1 ? 14 : 26;
   return Math.max(8 + 24 + minis, s.chip ? 58 : 0);
+}
+
+/** Estimated hover card height in px (the window is sized from this; the card page is fixed-width). */
+export function cardHeight(s: SessionView): number {
+  const subs = Math.min(s.subagents.length, 6);
+  return 24 + 18 + 24 + 20 + (subs ? 19 + 22 * subs : 0) + 24 + 2;
 }
 
 export function buildLayout(snap: Snapshot, prev: string[] = []): Layout {
@@ -40,7 +49,7 @@ export function buildLayout(snap: Snapshot, prev: string[] = []): Layout {
     childDot: s.childNeedsYou && s.state !== 'needs-permission',
     sweat: snap.sweat && ['typing', 'searching', 'running', 'thinking'].includes(s.state), width: 58,
   });
-  const empty: Slot = { id: '', project: 'no sessions', state: 'asleep', chip: false, minis: [], miniCount: 0, childDot: false, sweat: false, width: 58 };
+  const empty: Slot = { id: '', project: '', state: 'asleep', chip: false, minis: [], miniCount: 0, childDot: false, sweat: false, width: 58 };
   const all = sorted.length ? sorted.map(toSlot) : [empty];
   const lv = [[false, false, false], [true, false, false], [true, true, false], [true, true, true]];
   let shown = Math.min(MAX_SLOTS, all.length);

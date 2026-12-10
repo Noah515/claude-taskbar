@@ -1,0 +1,6 @@
+/* Sprite strips: one element per sprite, frames stepped by background-position. */
+.sp { display: block; width: var(--px, 24px); height: var(--px, 24px); background: 0 0 / auto 100% no-repeat; image-rendering: pixelated;
+  animation: play calc(var(--n) / var(--fps) * 1s) steps(var(--n)) infinite; }
+@keyframes play { to { background-position-x: calc(var(--n) * var(--px, 24px) * -1); } }
+.paused .sp { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .sp { animation: none; } }
