@@ -59,6 +59,7 @@ pub fn run() {
             });
             let core = core::spawn(sink, Box::new(crate::notify::handle), env.clone());
             let tx = core.tx.clone();
+            stats::warm(); // first transcript scan runs in the background
             let _ = tx.send(Input::Sounds(cfg.sounds));
 
             // hook server: a failed bind is logged and shown in the tray, not swallowed

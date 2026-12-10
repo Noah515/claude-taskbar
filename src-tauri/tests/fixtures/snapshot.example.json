@@ -12,6 +12,6 @@
   "usage": { "status": "ok", "reason": null,
     "fiveHour": { "pct": 42, "precise": 42.3, "resetsAtMs": 1796804320000 },
     "sevenDay": { "pct": 18, "precise": 18.4, "resetsAtMs": 1797100000000 },
-    "fetchedAtMs": 1796800110000, "nextPollAtMs": 1796800350000 },
+    "fetchedAtMs": 1796800110000, "nextPollAtMs": 1796800350000, "fiveHourFullAtMs": null },
   "sweat": false, "sounds": true, "theme": "dark", "visible": true, "budgetPx": 440, "dpr": 2
 }

@@ -20,11 +20,13 @@ const FLAGS_ASSERT: u32 = 0x1 | 0x2 | 0x10 | 0x200; // NOMOVE NOSIZE NOACTIVATE 
 const FLAGS_PLACE: u32 = 0x10 | 0x200;
 const CARD_IDLE_DESTROY: Duration = Duration::from_secs(60);
 const MARGIN_LOGICAL: f32 = 8.0;
+/// Must match additionalBrowserArgs in tauri.conf.json: windows with different args cannot share a WebView2 process.
+/// --disable-gpu drops about 30 MB (the GPU process) and transparency still renders.
+const BROWSER_ARGS: &str = "--disable-gpu --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 
 static STRIP: AtomicIsize = AtomicIsize::new(0);
 static WIDTH: AtomicU32 = AtomicU32::new(360);
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
-static TICKS: AtomicU32 = AtomicU32::new(0);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static ENV: OnceLock<Arc<Mutex<SnapshotEnv>>> = OnceLock::new();
 static REFRESH: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
@@ -48,7 +50,10 @@ fn place() {
     let (r, s) = (rect(taskbar()), scale());
     let budget = env().lock().unwrap().budget_px;
     let w = WIDTH.load(SeqCst).clamp(40, budget.max(40));
-    unsafe { SetWindowPos(me, TOPMOST, r.l + (MARGIN_LOGICAL * s) as i32, r.t, (w as f32 * s) as i32, r.b - r.t, FLAGS_PLACE); }
+    let (x, wpx, hpx) = (r.l + (MARGIN_LOGICAL * s) as i32, (w as f32 * s) as i32, r.b - r.t);
+    let cur = rect(me);
+    if (cur.l, cur.t, cur.r - cur.l, cur.b - cur.t) == (x, r.t, wpx, hpx) { return; } // no-op moves still cost a repaint
+    unsafe { SetWindowPos(me, TOPMOST, x, r.t, wpx, hpx, FLAGS_PLACE); }
 }
 
 fn reassert() {
@@ -106,7 +111,7 @@ unsafe extern "system" fn wndproc(h: H, m: u32, wp: usize, lp: isize) -> isize {
         update_env();
     } else if m == WM_TIMER {
         reassert();
-        if TICKS.fetch_add(1, SeqCst) % 2 == 0 { update_env(); }
+        update_env();
         card_gc();
     }
     DefWindowProcW(h, m, wp, lp)
@@ -121,7 +126,7 @@ fn message_thread() {
         // hidden top-level window (message-only windows do not receive broadcasts)
         let h = CreateWindowExW(0, cls.as_ptr(), cls.as_ptr(), 0, 0, 0, 0, 0, 0, 0, 0, std::ptr::null());
         SetWinEventHook(3, 3, 0, on_foreground, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
-        SetTimer(h, 1, 1000, 0);
+        SetTimer(h, 1, 2000, 0);
         let mut m: Msg = std::mem::zeroed();
         while GetMessageW(&mut m, 0, 0, 0) > 0 { TranslateMessage(&m); DispatchMessageW(&m); }
     }
@@ -150,7 +155,7 @@ pub fn show_card(app: &AppHandle, req: &CardRequest) {
         None => {
             let b = tauri::WebviewWindowBuilder::new(app, "card", tauri::WebviewUrl::App("card.html".into()))
                 .transparent(true).decorations(false).always_on_top(true).skip_taskbar(true)
-                .shadow(false).resizable(false).focused(false).visible(false)
+                .shadow(false).resizable(false).focused(false).visible(false).additional_browser_args(BROWSER_ARGS)
                 .inner_size(req.width, req.height);
             let Ok(w) = b.build() else { return };
             no_activate(w.hwnd().map(|h| h.0 as isize).unwrap_or(0));
