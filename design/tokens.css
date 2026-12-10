@@ -1,0 +1,32 @@
+/* Single source of design tokens. Dark values measured from the founder's taskbar (2026-12-09, 200% DPI);
+   light values are derived from Windows 11's documented light taskbar and are UNMEASURED. */
+:root, [data-theme="dark"] {
+  --bar: #232225;            /* measured taskbar fill (range #212022-#242326 across the row) */
+  --text: #F2F2F2;           --text-2: #A8A8AE;   --text-3: #8E8E96;   /* 14.1 / 6.7 / 4.9 : 1 */
+  --track: #45444A;          /* meter track */
+  --warn: #FFB224;           /* amber, "needs you" and usage 70-90% */
+  --crit: #FF7A6B;           /* usage >90% */
+  --ok: #6CCB8A;
+  --chip-bg: #FFB224;        --chip-fg: #1B1B1B;  /* 9.6:1 */
+  --chip-edge: transparent;
+  --card: #2C2B2E;           --card-edge: #3F3E43; --card-shadow: 0 8px 24px rgba(0,0,0,.45);
+  --hover: rgba(255,255,255,.08);
+}
+[data-theme="light"] {
+  --bar: #F3F3F3;
+  --text: #1B1B1B;           --text-2: #5C5C62;   --text-3: #6B6B72;   /* 15.5 / 6.0 / 4.8 : 1 */
+  --track: #CFCFD3;
+  --warn: #8F5700;           /* amber as TEXT/mark on light: 5.4:1 (the bright amber is only 2.1:1) */
+  --crit: #B3261E;
+  --ok: #1E7A3C;
+  --chip-bg: #FFB224;        --chip-fg: #1B1B1B;
+  --chip-edge: #8F5700;      /* 1px edge so the chip holds 3:1 against the light bar */
+  --card: #FAFAFA;           --card-edge: #E0E0E3; --card-shadow: 0 8px 24px rgba(0,0,0,.18);
+  --hover: rgba(0,0,0,.06);
+}
+:root {
+  --font: "Segoe UI Variable Small", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-text: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --r-1: 4px; --r-2: 8px;   /* the only two radii (matches Win11) */
+  --sp: 4px;                /* spacing unit; everything is a multiple */
+}
