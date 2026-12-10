@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>claude-taskbar strip mockup</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#17171a;color:#d8d8dc;font:13px var(--font-text);padding:24px 28px 48px;width:1340px}
+h1{font:600 18px var(--font-text);letter-spacing:-.01em}
+.note{color:#9a9aa2;margin:4px 0 22px;max-width:760px;line-height:1.45}
+h2{font:600 13px var(--font-text);margin:26px 0 8px;color:#fff}
+h2 span{font-weight:400;color:#8a8a92;margin-left:8px}
+.row{display:flex;gap:24px;align-items:flex-end}
+.lab{font-size:11px;color:#77777f;margin:0 0 4px}
+.scene{position:relative;overflow:hidden;flex:none}
+.scene[data-theme=dark]{background:#101012}.scene[data-theme=light]{background:#C9CED6}
+.zoom{zoom:3}
+.tb{position:absolute;left:0;right:0;bottom:0;height:48px;background:var(--bar);display:flex;align-items:center;font:12px/1 var(--font);color:var(--text);
+ border-top:1px solid rgba(128,128,128,.14)}
+.pins{position:absolute;left:468px;top:12px;display:flex;gap:12px}
+.pins i{width:24px;height:24px;border-radius:6px;background:var(--text-3);opacity:.35}
+.pins i:first-child{background:#4C9BFF;opacity:.7}
+.strip{display:flex;align-items:center;height:48px;padding-left:12px;gap:16px;position:relative;z-index:2}
+/* usage */
+.use{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:6px;row-gap:3px;align-items:baseline;white-space:nowrap;padding:3px 6px;margin-left:-6px;border-radius:var(--r-1)}
+.use:hover,.use.on{background:var(--hover)}
+.use .k{color:var(--text-2)} .use .v{font:600 15px/1 var(--font);font-variant-numeric:tabular-nums}
+.use .r{grid-column:1/3;color:var(--text-2);font-size:11px;font-variant-numeric:tabular-nums}
+.bar{height:3px;border-radius:2px;background:var(--track);overflow:hidden;grid-column:1/3}.bar b{display:block;height:100%;background:var(--text)}
+.bar.warn b{background:var(--warn)}.bar.crit b{background:var(--crit)}
+.v.warn{color:var(--warn)}.v.crit{color:var(--crit)}
+.use.na{display:block;color:var(--text-3);line-height:1.35;min-width:96px}
+.use.na small{display:block;font-size:11px}
+/* agents */
+.agents{display:flex;align-items:center;gap:4px}
+.ag{display:flex;flex-direction:column;align-items:center;width:58px;padding:3px 0 2px;border-radius:var(--r-1);position:relative}
+.ag:hover,.ag.on{background:var(--hover)}
+.ag .row1{display:flex;align-items:center;gap:2px;height:24px}
+.ag .nm{font-size:11px;line-height:13px;margin-top:2px;max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);padding:0 2px;border-radius:var(--r-1)}
+.ag.need .nm{background:var(--chip-bg);color:var(--chip-fg);font-weight:600;box-shadow:0 0 0 1px var(--chip-edge)}
+.minis{display:grid;grid-template-columns:repeat(2,14px);grid-auto-rows:12px;gap:0 0;margin-left:-2px}
+.ov{position:absolute;left:0;top:0}.pw{position:relative;width:24px;height:24px}
+.dot{position:absolute;right:-3px;top:-2px;width:6px;height:6px;border-radius:50%;background:var(--chip-bg);box-shadow:0 0 0 1px #4A2418}
+.sp{display:block;width:var(--px,24px);height:var(--px,24px);background:var(--img) 0 0/auto 100% no-repeat;image-rendering:pixelated;
+ animation:play calc(var(--n)/var(--fps)*1s) steps(var(--n)) infinite}
+@keyframes play{to{background-position-x:calc(var(--n)*var(--px,24px)*-1)}}
+.more{width:28px;height:20px;border-radius:var(--r-1);background:var(--hover);display:grid;place-items:center;font-weight:600;font-variant-numeric:tabular-nums;margin-left:2px}
+/* collapse levels (STYLE.md): c1 names hidden, c2 minis -> badge, c3 compact meter */
+.badge{display:none;min-width:16px;height:14px;border-radius:var(--r-1);background:var(--hover);font:600 10px/14px var(--font);text-align:center;padding:0 2px;color:var(--text-2)}
+.c1 .ag{width:auto;padding:3px 4px 2px}.c1 .ag:not(.need) .nm{display:none}.c1 .ag.need .nm{width:58px}
+.c2 .minis{display:none}.c2 .badge.on{display:block}
+.c3 .use .r{display:none}
+.budget{position:absolute;top:0;bottom:48px;width:0;border-left:1px dashed #f0506e;z-index:9}
+.budget span{position:absolute;top:2px;left:4px;font:10px var(--font);color:#f0506e;white-space:nowrap}
+.menu{width:232px;padding:4px;border-radius:var(--r-2);background:var(--card);border:1px solid var(--card-edge);box-shadow:var(--card-shadow);color:var(--text);font:13px var(--font-text)}
+.menu div{padding:7px 12px;border-radius:var(--r-1);display:flex;justify-content:space-between}.menu div:hover{background:var(--hover)}.menu hr{border:0;border-top:1px solid var(--card-edge);margin:4px 0}.menu i{font-style:normal;color:var(--text-2)}
+/* cards */
+.card{position:absolute;z-index:5;background:var(--card);border:1px solid var(--card-edge);border-radius:var(--r-2);box-shadow:var(--card-shadow);color:var(--text);font:13px/1.3 var(--font-text);padding:12px 14px}
+.card .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card .hd b{font-weight:600;font-size:14px}.card .st{color:var(--text-2);font-size:12px}
+.card .st.need{color:var(--warn);font-weight:600}
+.card .tool{margin-top:8px;font:12px/1.35 "Cascadia Mono",Consolas,monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .meta{margin-top:4px;color:var(--text-2);font-size:12px;font-variant-numeric:tabular-nums}
+.card .sub{margin-top:10px;padding-top:8px;border-top:1px solid var(--card-edge);display:grid;grid-template-columns:14px 1fr auto auto;gap:4px 8px;align-items:center;font-size:12px}
+.card .sub span:nth-child(3n+3){color:var(--text-2)}
+.card .hint{margin-top:10px;color:var(--text-3);font-size:11px}
+.stats .big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 12px}
+.stats .big div b{display:block;font-size:20px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stats .big div span{color:var(--text-2);font-size:11px}
+.hrs{display:flex;align-items:flex-end;gap:2px;height:36px;margin-top:4px}.hrs i{flex:1;background:var(--track);border-radius:1px}.hrs i.pk{background:var(--text)}
+.axis{display:flex;justify-content:space-between;color:var(--text-3);font-size:10px;margin-top:3px}
+.stats .ft{margin-top:10px;display:flex;justify-content:space-between;color:var(--text-2);font-size:12px}
+</style></head><body>
+<h1>claude-taskbar: strip mockup</h1>
+<p class="note">Real size = 1 CSS px per logical px (the founder's taskbar is 48 logical px, 96 physical at 200%). Top pair: real size (the left 640 px of the taskbar). Below: the same strip at 3x. Sprites are the real PNGs from design/sprites/, animated with steps() at the fps in states.json. Light theme colours are derived, not measured.</p>
+<div id="out"></div>
+<script>
+const SP={asleep:[4,2],idle:[4,1],thinking:[4,3],typing:[4,8],searching:[4,4],running:[4,8],'needs-permission':[4,5],done:[4,6],sweating:[4,3],error:[2,2],stale:[1,1]};
+const MI={asleep:[2,2],working:[2,4],thinking:[3,3],'needs-permission':[2,5],done:[2,6]};
+const sp=(s)=>`<i class="sp" style="--img:url(sprites/${s}.png);--n:${SP[s][0]};--fps:${SP[s][1]}"></i>`;
+const mi=(s)=>`<i class="sp" style="--px:14px;--img:url(sprites/mini-${s}.png);--n:${MI[s][0]};--fps:${MI[s][1]}"></i>`;
+const lvl=p=>p>=90?'crit':p>=70?'warn':'';
+const use=(a,b,na,on)=>na?`<div class="use na${on?' on':''}">usage unavailable<small>retrying in 4 min</small></div>`:
+ `<div class="use${on?' on':''}"><span class="v ${lvl(a[0])}">${a[0]}%</span><span class="k">5h</span><div class="bar ${lvl(a[0])}"><b style="width:${a[0]}%"></b></div><span class="r">resets ${a[1]}</span></div>`;
+const ov=`<i class="sp ov" style="--img:url(sprites/overlay-sweat.png);--n:4;--fps:3"></i>`;
+const ag=(name,state,minis=[],cls='',sweat=0)=>`<div class="ag ${cls}"><div class="row1"><div class="pw">${sp(state)}${sweat?ov:''}${cls.includes('sub')?'<i class="dot"></i>':''}</div>${minis.length?`<div class="minis">${minis.slice(0,4).map(mi).join('')}</div>${minis.length>1?`<i class="badge on">+${minis.length}</i>`:''}`:''}</div><div class="nm">${name}</div></div>`;
+const bars=[0,0,0,0,0,0,1,0,2,5,8,7,4,6,9,12,8,5,3,6,2,1,0,0];
+function scene(o,theme,zoom){
+  const strip=`<div class="strip ${o.lv||''}">${use(o.u1||[42,'1h 12m'],o.u2||[18,'3d 4h'],o.na,o.statsOpen)}<div class="agents">${(o.agents||[]).join('')}${o.more?`<div class="more">+${o.more}</div>`:''}</div></div>`;
+  const H=o.h||48+(o.card?200:0)+(o.stats?250:0);
+  const card=o.card?`<div class="card" style="left:${o.cardX};bottom:56px;width:268px">${o.card}</div>`:'';
+  const stats=o.stats?`<div class="card stats" style="left:8px;bottom:56px;width:300px">
+   <div class="hd"><b>Today</b><span class="st">Wed Dec 9</span></div>
+   <div class="big"><div><b>7</b><span>sessions</span></div><div><b>3.8M</b><span>tokens</span></div><div><b>$11.46</b><span>est. cost</span></div></div>
+   <div class="st">Messages by hour</div><div class="hrs">${bars.map((v,i)=>`<i class="${i==15?'pk':''}" style="height:${Math.max(2,v*3)}px"></i>`).join('')}</div>
+   <div class="axis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span></div>
+   <div class="ft"><span>Busiest hour 3 pm</span><span>12-day streak</span></div></div>`:'';
+  return `<div class="scene" data-theme="${theme}" style="width:${zoom?1200:640}px;height:${H*(zoom?3:1)}px"><div class="${zoom?'zoom':''}" style="position:relative;width:640px;height:${H}px">
+   ${o.budget?`<div class="budget" style="left:${o.budget}px"><span>${o.budget} px budget</span></div>`:''}${stats}${card}<div class="tb"><div class="pins"><i></i><i></i><i></i><i></i><i></i></div>${strip}</div></div></div>`;
+}
+const AG=(n,s,m,c)=>ag(n,s,m,c);
+const hover=`<div class="hd"><b>api-server</b><span class="st">typing &middot; 2m 14s</span></div>
+ <div class="tool">Edit src/routes/usage.ts</div><div class="meta">context 61% &middot; started 14:02</div>
+ <div class="sub">${mi("working")}<span>explore-routes</span><span>searching</span><span>0:42</span>${mi("working")}<span>test-runner</span><span>running</span><span>1:03</span></div>
+ <div class="hint">Click to open this terminal</div>`;
+const adopted=`<div class="hd"><b>scratch</b><span class="st">thinking</span></div>
+ <div class="tool">Bash npm test</div><div class="meta">started before widget &middot; elapsed unknown</div>
+ <div class="hint">Click to look for this terminal (best effort)</div>`;
+const SC=[
+ ['0 agents','Meter plus one sleeping sprite so it never looks broken (PM). Hover: No Claude Code sessions running.',{agents:[ag('no sessions','asleep')]}],
+ ['1 working + 2 subagents','Typing. Minis are the subagents (searching, running).',{agents:[AG('api-server','typing',['working','working'])]}],
+ ['1 needs permission','Amber chip on the name, wave, chime. Other agent keeps working.',{agents:[AG('api-server','needs-permission',[],'need'),AG('dotfiles','searching',['working'])]}],
+ ['6 sessions, "+N"','Five shown (most urgent first; the amber dot on web-app = a subagent needs you), the rest folded into +1; up to 4 minis per session. Usage at 78% turns amber.',{u1:[78,'0h 41m'],agents:[AG('api-server','needs-permission',[],'need'),AG('web-app','running',['working','working','working'],'sub'),AG('dotfiles','thinking'),AG('pcb-notes','done'),AG('scratch','asleep')],more:1}],
+ ['360 px budget (collapse order c1, c2, c3)','Free width 360: names hidden except the amber chip, subagents folded into a count badge, meter drops its reset line. 5 slots + "+1" still fit. Card shows an adopted session: the context row is optional, hidden when unknown.',{lv:'c1 c2 c3',budget:360,u1:[78,'0h 41m'],agents:[AG('api-server','needs-permission',[],'need'),AG('web-app','running',['working','working','working','working'],'sub'),AG('dotfiles','thinking'),AG('pcb-notes','done'),AG('scratch','thinking',[],'on')],more:1,card:adopted,cardX:'250px'}],
+ ['Hover card','150 ms ease-out, opens above the strip, never covers the strip.',{agents:[AG('api-server','typing',['working','working'],'on'),AG('dotfiles','asleep')],card:hover,cardX:'88px'}],
+ ['Stats popover','Click the meter. Numbers from local transcripts.',{stats:1,statsOpen:1,agents:[AG('api-server','typing',['working']),AG('dotfiles','asleep')]}],
+ ['Usage unavailable','Left: endpoint failed, agents unaffected. Agents keep their state; stale (grey) means no events for a while.',{na:1,agents:[AG('api-server','typing'),AG('dotfiles','stale')]}],
+ ['Usage at 91%','Sweat is an overlay on any pose (not a state); meter red above 90%.',{u1:[91,'0h 18m'],u2:[64,'1d 9h'],agents:[AG('api-server','typing',['working'],'',1),AG('dotfiles','thinking',[],'',1)]}],
+];
+let h='';
+for(const [t,d,o] of SC){
+  h+=`<h2>${t}<span>${d}</span></h2><div class="row">`;
+  for(const th of ['dark','light']) h+=`<div><div class="lab">${th} &middot; 1x</div>${scene(o,th,0)}</div>`;
+  h+=`</div><div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">`;
+  for(const th of ['dark','light']) h+=`<div><div class="lab">${th} &middot; 3x (left 400 px of the taskbar)</div>${scene(o,th,1)}</div>`;
+  h+=`</div>`;
+}
+h+=`<h2>Tray menu<span>Right-click the tray icon. One Sounds toggle covers both chimes (default on).</span></h2><div class="row">`;
+for(const th of ['dark','light']) h+=`<div class="scene" data-theme="${th}" style="width:420px;height:170px;padding:16px"><div class="menu"><div>Sounds<i>on</i></div><div>Start with Windows<i>off</i></div><hr><div>Uninstall hooks</div><div>Quit</div></div></div>`;
+h+='</div>';
+document.getElementById('out').innerHTML=h;
+document.querySelectorAll('.scene .strip').forEach(e=>{const w=Math.round(e.scrollWidth*(e.closest('.zoom')?1/3:1)*1);const a=e.querySelector('.agents').getBoundingClientRect(), z=e.closest('.zoom')?3:1;e.title='';e.dataset.w=Math.round((a.right-e.getBoundingClientRect().left)/z)});
+document.querySelectorAll('h2').forEach(h2=>{});
+</script></body></html>
