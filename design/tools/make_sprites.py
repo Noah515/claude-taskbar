@@ -1,0 +1,167 @@
+"""Procedural pixel sprites for "Pip" (original mascot). Run: py make_sprites.py
+Writes ../sprites/<state>.png (1x strips), sheet.png, states.json, preview.png (scaled, both themes)."""
+import json, os
+from PIL import Image
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "sprites")
+os.makedirs(OUT, exist_ok=True)
+H = lambda s: tuple(int(s[i:i+2], 16) for i in (1, 3, 5)) + (255,)
+BODY, SHADE, HI = H("#D8724A"), H("#B5532F"), H("#EE9A74")
+OUTL, EYE, CREAM = H("#4A2418"), H("#2B1710"), H("#FFF4EC")
+AMBER, KEY1, KEY2 = H("#FFB224"), H("#8A8A94"), H("#5E5E68")
+DROP, GLASS, GRAY = H("#7CC4FF"), H("#9FD0E8"), H("#8E93A3")
+
+class Cv:
+    def __init__(s, w, h): s.w, s.h, s.p = w, h, {}
+    def set(s, x, y, c):
+        if 0 <= x < s.w and 0 <= y < s.h: s.p[(x, y)] = c
+    def rect(s, x0, y0, x1, y1, c):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1): s.set(x, y, c)
+    def pix(s, pts, c, dx=0, dy=0):
+        for x, y in pts: s.set(x + dx, y + dy, c)
+
+def render(main, fx, w, h):
+    """main layer gets a 1px outline; fx layer is drawn un-outlined on top."""
+    out = Cv(w, h)
+    for (x, y), c in main.p.items(): out.set(x, y, c)
+    for (x, y) in list(main.p):
+        for nx, ny in ((x+1, y), (x-1, y), (x, y+1), (x, y-1)):
+            if (nx, ny) not in main.p: out.set(nx, ny, OUTL)
+    for (x, y), c in main.p.items(): out.set(x, y, c)
+    for (x, y), c in fx.p.items(): out.set(x, y, c)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for (x, y), c in out.p.items(): img.putpixel((x, y), c)
+    return img
+
+EYES = {  # offsets from (x_left_eye_centre, row e); mirrored for right eye by caller
+ "open":   lambda e: ([(8, e), (8, e+1)], [(15, e), (15, e+1)]),
+ "up":     lambda e: ([(8, e-1), (8, e)], [(15, e-1), (15, e)]),
+ "left":   lambda e: ([(7, e), (7, e+1)], [(14, e), (14, e+1)]),
+ "right":  lambda e: ([(9, e), (9, e+1)], [(16, e), (16, e+1)]),
+ "closed": lambda e: ([(7, e+1), (8, e+1)], [(15, e+1), (16, e+1)]),
+ "happy":  lambda e: ([(7, e+1), (8, e), (9, e+1)], [(14, e+1), (15, e), (16, e+1)]),
+ "x":      lambda e: ([(7, e), (9, e), (8, e+1), (7, e+2), (9, e+2)], [(14, e), (16, e), (15, e+1), (14, e+2), (16, e+2)]),
+ "wide":   lambda e: ([(8, e), (9, e), (8, e+1), (9, e+1)], [(14, e), (15, e), (14, e+1), (15, e+1)]),
+}
+ARM = {  # rows relative to top t; side L uses x=3,4 and R x=19,20; "out" shifts 1 px outward
+ "down": lambda t: (t+4, t+7), "up": lambda t: (t-2, t+3), "low": lambda t: (t+9, t+11),
+ "mid": lambda t: (t+2, t+5), "none": None}
+
+def pip(t=6, b=17, eyes="open", la="down", ra="down", legs="stand", tuft="full",
+        dx=0, keyboard=None, extra_main=None, extra_fx=None, ground=21):
+    m, f = Cv(24, 24), Cv(24, 24)
+    m.rect(5+dx, t, 18+dx, b, BODY)
+    for x, y in ((5, t), (18, t), (5, b), (18, b)): m.p.pop((x+dx, y), None)
+    m.rect(5+dx, b, 18+dx, b, SHADE); m.rect(18+dx, t+1, 18+dx, b, SHADE)
+    m.pix([(6, t+1), (7, t+1), (6, t+2)], HI, dx)
+    if tuft == "full": m.pix([(11, t-1), (12, t-1), (12, t-2), (13, t-3)], BODY, dx)
+    elif tuft == "short": m.pix([(12, t-1), (13, t-1)], BODY, dx)
+    elif tuft == "droop": m.pix([(12, t-1), (13, t-1), (14, t)], BODY, dx)
+    for side, pose in (("L", la), ("R", ra)):
+        spec = ARM.get(pose.replace("out", "")) if pose else None
+        if not spec: continue
+        y0, y1 = spec(t)
+        x0 = (3 if side == "L" else 19) + (-1 if side == "L" else 1) * (1 if pose.endswith("out") else 0)
+        m.rect(x0+dx, y0, x0+1+dx, y1, SHADE)
+    legs_def = {"stand": [(7, 8, b+1, ground), (15, 16, b+1, ground)],
+                "short": [(7, 8, b+1, b+2), (15, 16, b+1, b+2)],
+                "runA": [(5, 6, b+1, ground), (15, 16, b+1, b+2)],
+                "runB": [(7, 8, b+1, b+2), (17, 18, b+1, ground)],
+                "foot": [(7, 8, ground, ground), (15, 16, ground, ground)],
+                "none": []}[legs]
+    for x0, x1, y0, y1 in legs_def: m.rect(x0+dx, y0, x1+dx, y1, SHADE)
+    e = t + 3
+    for pts in EYES[eyes](e): m.pix(pts, EYE, dx)
+    if keyboard:
+        m.rect(3, 18, 20, 20, KEY2); m.rect(3, 18, 20, 18, KEY1)
+        for x in range(4, 20, 2): m.set(x, 19, KEY1)
+    if extra_main: extra_main(m)
+    if extra_fx: extra_fx(f)
+    return render(m, f, 24, 24)
+
+Z = [(0, 0), (1, 0), (2, 0), (1, 1), (0, 2), (1, 2), (2, 2)]
+def zs(*pos): return lambda f: [f.pix(Z, GRAY, x, y) for x, y in pos]
+def dots(n): return lambda f: [f.set(19 + 2*i, 3 - i, GRAY) or f.set(20 + 2*i, 3 - i, GRAY) for i in range(n)]
+BANG = [(20, 0), (21, 0), (20, 1), (21, 1), (20, 2), (21, 2), (20, 3), (21, 3), (20, 5), (21, 5)]
+def bang(m): m.pix(BANG, AMBER)
+def drop(y): return lambda m: m.pix([(19, y), (19, y+1)], DROP)
+def spark(pos): return lambda m: [m.pix([(x, y), (x-1, y), (x+1, y), (x, y-1), (x, y+1)], CREAM) for x, y in pos]
+def glass(x, y):
+    def f(m):
+        m.pix([(x+1, y), (x+2, y), (x, y+1), (x+3, y+1), (x, y+2), (x+3, y+2), (x+1, y+3), (x+2, y+3)], CREAM)
+        m.pix([(x+1, y+1), (x+2, y+1), (x+1, y+2), (x+2, y+2)], GLASS)
+        m.pix([(x+3, y+4), (x+2, y+5)], KEY1)
+    return f
+def speed(n):
+    return lambda f: [f.rect(0, 12 + 2*i, 1 + (n + i) % 2, 12 + 2*i, GRAY) for i in range(3)]
+
+S = {}  # state -> (fps, [frames])
+S["asleep"]  = (2, [pip(t=t, b=20, eyes="closed", tuft="droop", legs="foot", extra_fx=zs(*zp), la="down", ra="down")
+                    for t, zp in ((11, [(19, 9)]), (12, [(20, 7)]), (11, [(20, 7), (18, 4)]), (12, [(18, 4)]))])
+S["thinking"]= (3, [pip(eyes="up", ra="mid", extra_fx=dots(n)) for n in (1, 2, 3, 2)])
+S["typing"]  = (8, [pip(eyes="open", la=a, ra=r, legs="none", keyboard=True) for a, r in
+                    (("low", "down"), ("down", "low"), ("low", "down"), ("down", "low"))])
+S["searching"]=(4, [pip(eyes=e, ra="mid", extra_main=glass(20, y)) for e, y in
+                    (("right", 5), ("right", 6), ("up", 5), ("left", 6))])
+S["running"] = (8, [pip(t=t, legs=l, eyes="right", la="mid", ra="mid", extra_fx=speed(n)) for t, l, n in
+                    ((6, "runA", 0), (7, "stand", 1), (6, "runB", 0), (7, "stand", 1))])
+S["needs-permission"] = (5, [pip(eyes="wide", ra=a, extra_main=bang) for a in ("up", "upout", "up", "upout")])
+S["done"]    = (6, [pip(t=t, b=t+11, eyes="happy", la="up", ra="up", legs=l, extra_main=spark(p)) for t, l, p in
+                    ((7, "stand", [(2, 3)]), (5, "short", [(2, 3), (21, 5)]), (3, "short", [(21, 5)]), (5, "short", [(2, 6)]))])
+S["error"]   = (2, [pip(t=t, b=17+(t-6)*0, eyes="x", tuft="droop", la="down", ra="down") for t in (6, 7)])
+QM = [(20, 0), (21, 0), (22, 1), (21, 2), (21, 4)]
+st = pip(eyes="open", tuft="short", extra_fx=lambda f: f.pix(QM, GRAY))
+S["stale"]   = (1, [Image.merge("RGBA", (*(Image.merge("RGB", st.split()[:3]).convert("L"),)*3, st.split()[3]))])
+
+def _drop(y):
+    m = Cv(24, 24); m.pix([(19, y), (19, y+1)], DROP); return render(m, Cv(24, 24), 24, 24)
+OV = {"overlay-sweat": (3, [_drop(y) for y in (8, 11, 14, 17)])}
+# ---- mini (14x14, 8x7 body, 2 frames) ----
+def mini(t=4, eyes="open", leg=True, arm=None, extra=None, fxl=None):
+    m, f = Cv(14, 14), Cv(14, 14)
+    m.rect(3, t, 10, t+6, BODY); m.rect(3, t+6, 10, t+6, SHADE); m.rect(10, t+1, 10, t+6, SHADE)
+    for x, y in ((3, t), (10, t), (3, t+6), (10, t+6)): m.p.pop((x, y), None)
+    m.pix([(4, t+1), (5, t+1)], HI); m.pix([(6, t-1), (7, t-1)], BODY)
+    if leg: m.pix([(4, t+7), (4, t+8), (9, t+7), (9, t+8)], SHADE)
+    ey = {"open": [(5, t+2), (5, t+3), (8, t+2), (8, t+3)], "closed": [(5, t+3), (6, t+3), (7, t+3), (8, t+3)],
+          "happy": [(5, t+3), (6, t+2), (7, t+3), (8, t+3)][:0] or [(4, t+3), (5, t+2), (6, t+3), (7, t+3), (8, t+2), (9, t+3)],
+          "wide": [(5, t+2), (5, t+3), (8, t+2), (8, t+3), (6, t+2), (7, t+2)][:4]}[eyes]
+    m.pix(ey, EYE)
+    if arm: m.pix(arm, SHADE)
+    if extra: extra(m)
+    if fxl: fxl(f)
+    return render(m, f, 14, 14)
+M = {}
+M["asleep"] = (2, [mini(t=6, eyes="closed", leg=False, fxl=lambda f: f.pix([(0, 0), (1, 0), (1, 1), (0, 2), (1, 2)], GRAY, 10, 1 + i)) for i in (0, 1)])
+M["working"] = (4, [mini(t=t, eyes="open", arm=a) for t, a in ((4, [(2, 7), (2, 8)]), (5, [(11, 7), (11, 8)]))])
+M["thinking"] = (3, [mini(eyes="open", fxl=lambda f, n=n: f.pix([(11 + (i % 2), 1 - i//2) for i in range(n)], GRAY)) for n in (1, 2, 3)])
+M["needs-permission"] = (5, [mini(eyes="wide", arm=[(11, 2), (11, 3), (11, 4), (11, 5)] if i == 0 else [(12, 3), (12, 4), (12, 5), (11, 6)],
+                                  extra=lambda m: m.pix([(0, 2), (0, 3), (0, 5)], AMBER)) for i in (0, 1)])
+M["done"] = (6, [mini(t=t, eyes="happy", arm=[(2, t+2), (2, t+3), (11, t+2), (11, t+3)]) for t in (5, 3)])
+
+def strip(frames):
+    w, h = frames[0].size
+    s = Image.new("RGBA", (w*len(frames), h), (0, 0, 0, 0))
+    for i, fr in enumerate(frames): s.paste(fr, (i*w, 0))
+    return s
+
+meta = {}
+for name, (fps, fr) in S.items():
+    strip(fr).save(os.path.join(OUT, f"{name}.png")); meta[name] = dict(size=[24, 24], frames=len(fr), fps=fps)
+for name, (fps, fr) in OV.items():
+    strip(fr).save(os.path.join(OUT, f"{name}.png")); meta[name] = dict(size=[24, 24], frames=len(fr), fps=fps)
+for name, (fps, fr) in M.items():
+    strip(fr).save(os.path.join(OUT, f"mini-{name}.png")); meta["mini-" + name] = dict(size=[14, 14], frames=len(fr), fps=fps)
+json.dump(meta, open(os.path.join(OUT, "states.json"), "w"), indent=1)
+
+# sheet + preview (6x, dark and light taskbar colours)
+rows = [(n, strip(f)) for n, (_, f) in list(S.items()) + list(OV.items()) + [("mini-" + k, v) for k, v in M.items()]]
+W = max(r.width for _, r in rows); Hs = sum(r.height + 2 for _, r in rows)
+sheet = Image.new("RGBA", (W, Hs), (0, 0, 0, 0)); y = 0
+for _, r in rows: sheet.paste(r, (0, y)); y += r.height + 2
+sheet.save(os.path.join(OUT, "sheet.png"))
+for bg, tag in (("#232225", "dark"), ("#F3F3F3", "light")):
+    sc = 6; c = Image.new("RGBA", (W*sc, Hs*sc), H(bg)); c.alpha_composite(sheet.resize((W*sc, Hs*sc), Image.NEAREST))
+    c.convert("RGB").save(os.path.join(OUT, f"preview-{tag}.png"))
+print(json.dumps(meta))
