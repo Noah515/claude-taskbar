@@ -3,6 +3,7 @@ import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
 import type { Snapshot, UsageView } from './contract';
 import { fmtDuration, meter } from './usage';
 import { cardHtml } from './cardView';
+import { statsHtml } from './statsView';
 
 const snap = fixture as unknown as Snapshot;
 const now = snap.usage.fetchedAtMs!;
@@ -45,5 +46,27 @@ describe('hover card', () => {
   });
   it('adopted sessions say elapsed is unknown', () => {
     expect(cardHtml({ ...snap.sessions[0], adopted: true, canFocus: false, state: 'thinking' }, 0, 1)).toContain('elapsed unknown');
+  });
+});
+
+describe('stats popover', () => {
+  const stats = {
+    dayStartMs: Date.UTC(2026, 11, 9, 12), sessions: 7, messages: 63, tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 3_800_000 },
+    estCostUsd: 11.456, hourly: [...Array(15).fill(0), 12, ...Array(8).fill(1)], busiestHour: 15, streakDays: 12, unpricedModels: [], priceTableVersion: 'x',
+  };
+  it('renders the numbers, 24 bars with the busiest hour marked, and the footer', () => {
+    const h = statsHtml(stats);
+    expect(h).toContain('<b>7</b><span>sessions</span>');
+    expect(h).toContain('3.8M');
+    expect(h).toContain('$11.46');
+    expect(h.match(/<i class/g)).toHaveLength(24);
+    expect(h.match(/class="pk"/g)).toHaveLength(1);
+    expect(h).toContain('Busiest hour 3 pm');
+    expect(h).toContain('12-day streak');
+  });
+  it('omits the footer parts when unknown', () => {
+    const h = statsHtml({ ...stats, busiestHour: null, streakDays: 0 });
+    expect(h).not.toContain('Busiest');
+    expect(h).not.toContain('streak');
   });
 });

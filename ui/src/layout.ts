@@ -65,3 +65,4 @@ export function buildLayout(snap: Snapshot, prev: string[] = []): Layout {
     if (width <= snap.budgetPx || (step >= 3 && vis.length <= 1)) return { slots: vis, more, hideNames, foldMinis, hideReset, width };
   }
 }
+export const STATS_CARD = { width: 300, height: 232 };

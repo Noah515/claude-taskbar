@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { CardRequest, FocusResult, Snapshot } from './contract';
-import { cardHeight } from './layout';
+import { cardHeight, STATS_CARD } from './layout';
 import { render } from './render';
 
 const root = document.getElementById('strip')!;
@@ -19,6 +19,14 @@ function apply(s: Snapshot | null) {
 }
 
 const slotOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('.ag');
+
+// meter click opens the stats popover (closing is click-outside / Esc)
+root.addEventListener('click', e => {
+  const use = (e.target as HTMLElement).closest<HTMLElement>('.use');
+  if (!use) return;
+  const req: CardRequest = { kind: 'stats', anchorX: Math.round(use.getBoundingClientRect().left), ...STATS_CARD };
+  void invoke('show_card', { req });
+});
 
 // click -> focus; pointerdown only
 root.addEventListener('pointerdown', async e => {

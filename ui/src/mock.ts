@@ -1,8 +1,12 @@
 // Browser-only dev mode: ?mock[&states=needs-permission,typing,...][&theme=light][&budget=360][&usage=unavailable|stale][&subs=N][&card=0]
 import { mockIPC } from '@tauri-apps/api/mocks';
 import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
-import type { AgentState, Snapshot } from './contract';
+import type { AgentState, Snapshot, Stats } from './contract';
 
+const STATS: Stats = {
+  dayStartMs: Date.now(), sessions: 7, messages: 63, tokens: { input: 210_000, output: 380_000, cacheRead: 2_900_000, cacheWrite: 310_000, total: 3_800_000 },
+  estCostUsd: 11.46, hourly: [0, 0, 0, 0, 0, 0, 1, 0, 2, 5, 8, 7, 4, 6, 9, 12, 8, 5, 3, 6, 2, 1, 0, 0], busiestHour: 15, streakDays: 12, unpricedModels: [], priceTableVersion: 'mock',
+};
 const NAMES = ['api-server', 'dotfiles', 'web-app', 'pcb-notes', 'scratch', 'notes'];
 
 export async function installMock() {
@@ -30,7 +34,8 @@ export async function installMock() {
   const card = q.get('card');
   mockIPC(cmd => {
     if (cmd === 'get_snapshot') return snap;
-    if (cmd === 'get_card') return card == null ? null : { kind: 'agent', sessionId: snap.sessions[+card]?.id, anchorX: 0, width: 268, height: 200 };
+    if (cmd === 'get_stats') return STATS;
+    if (cmd === 'get_card') return card === 'stats' ? { kind: 'stats', anchorX: 0, width: 300, height: 232 } : card == null ? null : { kind: 'agent', sessionId: snap.sessions[+card]?.id, anchorX: 0, width: 268, height: 200 };
     if (cmd === 'focus_session') return { ok: true, reason: null };
   }, { shouldMockEvents: true });
 }

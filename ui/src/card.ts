@@ -1,17 +1,27 @@
-// Hover card page: shows the session named by the last `card` request, from the latest snapshot.
+// Card page: the hover card for a session, or the stats popover, depending on the last `card` request.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { CardRequest, Snapshot } from './contract';
+import type { CardRequest, Snapshot, Stats } from './contract';
 import { cardHtml } from './cardView';
+import { statsHtml } from './statsView';
 
 const root = document.getElementById('card')!;
-let snap: Snapshot | null = null, req: CardRequest | null = null;
+let snap: Snapshot | null = null, req: CardRequest | null = null, stats: Stats | null = null;
 
 function draw() {
+  if (snap) {
+    document.documentElement.dataset.theme = snap.theme;
+    document.documentElement.classList.toggle('paused', !snap.visible);
+  }
+  root.className = req?.kind === 'stats' ? 'stats' : '';
+  if (req?.kind === 'stats') {
+    if (!stats) { void invoke<Stats>('get_stats').then(s => { stats = s; draw(); }); root.hidden = true; return; }
+    root.innerHTML = statsHtml(stats);
+    root.hidden = false;
+    return;
+  }
   const s = req?.kind === 'agent' && snap?.sessions.find(x => x.id === req!.sessionId);
-  if (!s || !snap) { root.hidden = true; return; }
-  document.documentElement.dataset.theme = snap.theme;
-  document.documentElement.classList.toggle('paused', !snap.visible);
+  if (!s) { root.hidden = true; return; }
   root.innerHTML = cardHtml(s, Date.now(), window.devicePixelRatio || 1);
   root.hidden = false;
 }
@@ -19,10 +29,11 @@ function draw() {
 async function start() {
   if (import.meta.env.DEV && location.search.includes('mock')) await (await import('./mock')).installMock();
   await listen<Snapshot>('snapshot', e => { snap = e.payload; draw(); });
-  await listen<CardRequest>('card', e => { req = e.payload; draw(); });
+  await listen<CardRequest>('card', e => { req = e.payload; stats = null; draw(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') void invoke('hide_card'); });
   snap = await invoke<Snapshot | null>('get_snapshot');
   req = await invoke<CardRequest | null>('get_card');
   draw();
-  setInterval(draw, 1000); // elapsed times; the card is hidden (and idle) when not shown
+  setInterval(() => { if (req?.kind === 'agent') draw(); }, 1000); // elapsed times
 }
 void start();
