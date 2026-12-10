@@ -32,7 +32,7 @@ export interface Snapshot {
 }
 export type CardKind = 'agent' | 'list' | 'stats';
 export interface CardRequest { kind: CardKind; sessionId?: string; anchorX: number; width: number; height: number }
-export interface FocusResult { ok: boolean; reason: null | 'no-window' | 'denied' | 'dead' | 'unavailable' }
+export interface FocusResult { ok: boolean; reason: null | 'minimized' | 'no-window' | 'denied' | 'dead' | 'unavailable' }
 export interface Stats {
   dayStartMs: number; sessions: number; messages: number;
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };

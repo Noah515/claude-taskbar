@@ -38,6 +38,8 @@ pub fn focus_session(win: Option<WindowRef>) -> FocusResult {
     let Some(w) = win else { return fail("unavailable") };
     let Some(h) = resolve(w.clone()) else { return fail(if pid_alive(w.pid) { "no-window" } else { "dead" }) };
     unsafe {
+        // second click on the already-focused terminal minimizes it (the strip is NOACTIVATE, so foreground is still the terminal)
+        if GetForegroundWindow() == h && IsIconic(h) == 0 { ShowWindow(h, 6); return FocusResult { ok: true, reason: Some("minimized") }; } // SW_MINIMIZE
         if IsIconic(h) != 0 { ShowWindow(h, 9); } // SW_RESTORE
         SetForegroundWindow(h);
         std::thread::sleep(std::time::Duration::from_millis(150));
