@@ -16,7 +16,6 @@ $p='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $w=$r.R-$r.L;$ht=$r.B-$r.T
 $bmp=New-Object Drawing.Bitmap $w,$ht
 $g=[Drawing.Graphics]::FromImage($bmp);$g.CopyFromScreen($r.L,$r.T,0,0,$bmp.Size)
-$bmp.Save("$PSScriptRoot\..\refs_taskbar.png")
 foreach($x in 5,100,200,300,400,600){ $c=$bmp.GetPixel($x,[int]($ht/2)); "px($x,mid)=#{0:X2}{1:X2}{2:X2}" -f $c.R,$c.G,$c.B }
 # find where icons begin: scan row at mid for variance
 $prev=$null;$first=$null
