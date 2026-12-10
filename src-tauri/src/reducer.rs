@@ -59,7 +59,7 @@ fn pending_matches(p: &Pending, h: &Hook) -> bool {
 }
 
 /// Tool/permission/notification rules shared by a session's own agent and its subagents.
-fn agent_event(h: &Hook, slot: Slot, open: &mut Vec<OpenTool>) -> Option<NotifyKind> {
+fn agent_event(h: &Hook, slot: Slot, open: &mut Vec<OpenTool>, now: u64) -> Option<NotifyKind> {
     match h.event {
         H::PreToolUse => {
             let name = h.tool_name.clone().unwrap_or_default();
@@ -75,7 +75,7 @@ fn agent_event(h: &Hook, slot: Slot, open: &mut Vec<OpenTool>) -> Option<NotifyK
         }
         H::PermissionRequest => {
             let new = Pending { tool_name: h.tool_name.clone(), tool_use_id: h.tool_use_id.clone(),
-                input: h.tool_input.clone(), notified: true, needs_input: false };
+                input: h.tool_input.clone(), notified: true, needs_input: false, since_ms: now };
             *slot.state = NeedsPermission;
             match slot.pending {
                 Some(p) if p.tool_name.is_none() && !p.needs_input => { *p = new; None } // fills a Notification-made stub
@@ -94,7 +94,7 @@ fn agent_event(h: &Hook, slot: Slot, open: &mut Vec<OpenTool>) -> Option<NotifyK
             None
         }
         H::Notification => {
-            let blank = || Pending { tool_name: None, tool_use_id: None, input: None, notified: true, needs_input: false };
+            let blank = || Pending { tool_name: None, tool_use_id: None, input: None, notified: true, needs_input: false, since_ms: now };
             match h.notification_type.as_deref() {
                 Some("permission_prompt") if slot.pending.is_none() => {
                     *slot.pending = Some(blank());
@@ -132,7 +132,7 @@ fn notify_for(s: &Session, kind: NotifyKind, sub_idx: Option<usize>, sounds: boo
             None => "Claude needs your permission".into(),
         },
         NotifyKind::NeedsInput => "Claude has a question".into(),
-        NotifyKind::Done => String::new(),
+        _ => String::new(),
     };
     Notify { kind, session_id: s.id.clone(), title: format!("{} needs you", s.project), body,
         turn_ms: 0, subagent: sub_idx.is_some(), sounds, hwnd: s.window.map(|w| w.hwnd) }
@@ -211,7 +211,7 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
         // tool / permission / notification events: own agent or a subagent
         _ => {
             let kind = match &h.agent_id {
-                None => agent_event(&h, Slot { state: &mut s.own, tool: &mut s.tool, pending: &mut s.pending }, &mut s.open_tools)
+                None => agent_event(&h, Slot { state: &mut s.own, tool: &mut s.tool, pending: &mut s.pending }, &mut s.open_tools, now)
                     .map(|k| (k, None)),
                 Some(id) => {
                     let mut i = s.subagents.iter().position(|a| &a.id == id);
@@ -224,7 +224,7 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
                     i.and_then(|i| {
                         let a = &mut s.subagents[i];
                         a.last_event_ms = now;
-                        agent_event(&h, Slot { state: &mut a.state, tool: &mut a.tool, pending: &mut a.pending }, &mut s.open_tools)
+                        agent_event(&h, Slot { state: &mut a.state, tool: &mut a.tool, pending: &mut a.pending }, &mut s.open_tools, now)
                             .map(|k| (k, Some(i)))
                     })
                 }
@@ -245,6 +245,13 @@ fn tick(st: &mut State, f: Facts, now: u64) -> Vec<Effect> {
             && now.saturating_sub(s.done_at_ms.or(s.error_at_ms).unwrap_or(now)) > DONE_HOLD_MS {
             s.own = Asleep; s.done_at_ms = None; s.error_at_ms = None; changed = true;
         }
+        // Esc / "No" on a prompt: no hook fires, but the transcript gets an interrupt marker after the prompt appeared
+        let interrupted = f.sessions.get(&s.id).and_then(|x| x.interrupted_at_ms);
+        if let (Some(p), Some(t)) = (&s.pending, interrupted) {
+            if s.own == NeedsPermission && t > p.since_ms {
+                s.pending = None; s.own = Asleep; s.tool = None; changed = true;
+            }
+        }
         let limit = if s.open_bash() { STALE_BASH_MS } else { STALE_MS };
         if s.own.is_working() && now.saturating_sub(s.last_event_ms.max(mtime)) > limit { s.own = Stale; changed = true; }
         for a in &mut s.subagents {
@@ -263,16 +270,46 @@ fn tick(st: &mut State, f: Facts, now: u64) -> Vec<Effect> {
     if changed { vec![Effect::Changed] } else { vec![] }
 }
 
+fn fmt_mins(ms: u64) -> String {
+    let m = ms.div_ceil(60_000);
+    if m >= 60 { format!("{}h {}m", m / 60, m % 60) } else { format!("{m} min") }
+}
+
+/// 80% warning and reset notice, once per 5-hour window. The reset notice only follows a window that warned.
+fn usage_alerts(st: &mut State, u: &UsageView, now: u64, fx: &mut Vec<Effect>) {
+    let Some(w) = u.five_hour else { return };
+    let mk = |kind, title: &str, body: String| Effect::Notify(Notify { kind, session_id: String::new(), title: title.into(), body,
+        turn_ms: 0, subagent: false, sounds: st.sounds, hwnd: None });
+    let (mut window, mut warned) = st.usage_alert.unwrap_or((w.resets_at_ms, false));
+    let new_window = match (window, w.resets_at_ms) { (Some(a), Some(b)) => a.abs_diff(b) > 10 * 60_000, (a, b) => a != b };
+    if new_window {
+        if warned { fx.push(mk(NotifyKind::UsageReset, "5-hour limit reset", "Your usage window is fresh again".into())); }
+        (window, warned) = (w.resets_at_ms, false);
+    }
+    if !warned && w.precise >= 80.0 {
+        warned = true;
+        let tail = match (u.five_hour_full_at_ms, w.resets_at_ms) {
+            (Some(t), _) => format!("At this pace it fills in {}", fmt_mins(t.saturating_sub(now))),
+            (None, Some(r)) => format!("Resets in {}", fmt_mins(r.saturating_sub(now))),
+            _ => String::new(),
+        };
+        fx.push(mk(NotifyKind::UsageWarn, &format!("5-hour limit at {}%", w.pct), tail));
+    }
+    st.usage_alert = Some((window, warned));
+}
+
 pub fn reduce(state: &mut State, input: Input, now_ms: u64) -> Vec<Effect> {
     match input {
         Input::Hook(h) => hook(state, h, now_ms),
         Input::Tick(f) => tick(state, f, now_ms),
         Input::UsageChanged(u) => {
+            let mut fx = vec![Effect::Changed];
+            usage_alerts(state, &u, now_ms, &mut fx);
             let fresh = u.fetched_at_ms.is_some_and(|t| now_ms.saturating_sub(t) < SWEAT_FRESH_MS);
             let top = [u.five_hour, u.seven_day].into_iter().flatten().map(|w| w.precise).fold(0.0, f64::max);
             if !fresh || top < 80.0 { state.sweat = false; } else if top >= 85.0 { state.sweat = true; }
             state.usage = u;
-            vec![Effect::Changed]
+            fx
         }
         Input::Sounds(b) => { state.sounds = b; vec![Effect::Changed] }
         Input::Refresh => vec![Effect::Changed],
@@ -340,7 +377,7 @@ mod tests {
     }
     fn tick_at(st: &mut State, now: u64, facts: &[(&str, Option<bool>, Option<u64>)]) -> Vec<Effect> {
         let mut f = Facts::default();
-        for (id, alive, m) in facts { f.sessions.insert(id.to_string(), SessionFacts { pid_alive: *alive, transcript_mtime_ms: *m }); }
+        for (id, alive, m) in facts { f.sessions.insert(id.to_string(), SessionFacts { pid_alive: *alive, transcript_mtime_ms: *m, ..Default::default() }); }
         reduce(st, Input::Tick(f), now)
     }
 
@@ -612,6 +649,26 @@ mod tests {
         tick_at(&mut st, 601_000, &[]);
         assert_eq!(sess(&st, "s1").own, Stale);
     }
+    #[test] fn row_tick_interrupt_marker_after_the_prompt_clears_amber() {
+        let mut st = started();
+        perm(&mut st, "Bash", json!({"command":"x"}), 1_000);
+        let at = |st: &mut State, t: u64| {
+            let mut f = Facts::default();
+            f.sessions.insert("s1".into(), SessionFacts { interrupted_at_ms: Some(t), ..Default::default() });
+            reduce(st, Input::Tick(f), 2_000)
+        };
+        assert!(at(&mut st, 500).is_empty(), "marker from before the prompt is old news");
+        assert_eq!(sess(&st, "s1").own, NeedsPermission);
+        assert!(!at(&mut st, 1_500).is_empty());
+        let s = sess(&st, "s1");
+        assert_eq!(s.own, Asleep);
+        assert!(s.pending.is_none());
+        // not amber: a marker changes nothing
+        let mut st = started();
+        plain(&mut st, "UserPromptSubmit", 100);
+        at(&mut st, 1_500);
+        assert_eq!(sess(&st, "s1").own, Thinking);
+    }
     #[test] fn row_tick_amber_never_times_out() {
         let mut st = started();
         perm(&mut st, "Bash", json!({}), 0);
@@ -653,7 +710,7 @@ mod tests {
     }
     fn usage(p5: f64, fetched: Option<u64>) -> UsageView {
         UsageView { status: UsageStatus::Ok, reason: None, fetched_at_ms: fetched,
-            five_hour: Some(UsageWindow { pct: p5 as u8, precise: p5, resets_at_ms: None }), seven_day: None, next_poll_at_ms: None }
+            five_hour: Some(UsageWindow { pct: p5 as u8, precise: p5, resets_at_ms: None }), seven_day: None, next_poll_at_ms: None, five_hour_full_at_ms: None }
     }
     #[test] fn row_usage_sweat_hysteresis_and_freshness() {
         let mut st = State::default();
@@ -669,6 +726,27 @@ mod tests {
         reduce(&mut st, Input::UsageChanged(usage(90.0, Some(now))), now);
         reduce(&mut st, Input::UsageChanged(usage(90.0, Some(now - 15 * 60_000))), now);
         assert!(!st.sweat, "not fresh");
+    }
+    #[test] fn usage_warns_once_at_80_and_announces_the_reset_once() {
+        let mut st = State::default();
+        let mk = |p: f64, reset: u64| UsageView { five_hour: Some(UsageWindow { pct: p as u8, precise: p, resets_at_ms: Some(reset) }), ..usage(p, Some(1)) };
+        let n = |fx: &[Effect]| notifies(fx).iter().map(|n| n.kind).collect::<Vec<_>>();
+        let (r1, r2) = (5 * 3_600_000, 10 * 3_600_000);
+        assert!(n(&reduce(&mut st, Input::UsageChanged(mk(60.0, r1)), 1)).is_empty());
+        let fx = reduce(&mut st, Input::UsageChanged(mk(81.4, r1)), 1_800_000);
+        assert_eq!(n(&fx), [NotifyKind::UsageWarn]);
+        let w = notifies(&fx)[0];
+        assert_eq!((w.title.as_str(), w.body.as_str(), w.hwnd, w.sounds), ("5-hour limit at 81%", "Resets in 4h 30m", None, true));
+        assert!(n(&reduce(&mut st, Input::UsageChanged(mk(95.0, r1 + 1000)), 2_000_000)).is_empty(), "same window (resets_at jitter): no second warning");
+        assert_eq!(n(&reduce(&mut st, Input::UsageChanged(mk(3.0, r2)), 3_000_000)), [NotifyKind::UsageReset]);
+        assert!(n(&reduce(&mut st, Input::UsageChanged(mk(4.0, r2)), 3_100_000)).is_empty());
+        // a window that never warned resets silently
+        assert!(n(&reduce(&mut st, Input::UsageChanged(mk(5.0, r2 + 5 * 3_600_000)), 4_000_000)).is_empty());
+        // forecast wording
+        let mut st = State::default();
+        let mut v = mk(85.0, r1);
+        v.five_hour_full_at_ms = Some(25 * 60_000);
+        assert_eq!(notifies(&reduce(&mut st, Input::UsageChanged(v), 0))[0].body, "At this pace it fills in 25 min");
     }
     #[test] fn sounds_input() {
         let mut st = State::default();

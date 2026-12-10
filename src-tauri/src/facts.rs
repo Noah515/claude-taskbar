@@ -35,10 +35,11 @@ pub fn process_created_ms(pid: u32) -> Option<u64> {
 pub fn process_created_ms(_pid: u32) -> Option<u64> { None }
 
 /// What the tick needs to know about one session; copied out so the probing can run off the state thread.
-pub struct Probe { pub id: String, pub pid: Option<u32>, pub created_ms: Option<u64>, pub transcript: Option<String> }
+pub struct Probe { pub id: String, pub pid: Option<u32>, pub created_ms: Option<u64>, pub transcript: Option<String>, pub watch_interrupt: bool }
 
 pub fn probes(state: &State) -> Vec<Probe> {
-    state.sessions.iter().map(|s| Probe { id: s.id.clone(), pid: s.pid, created_ms: s.created_ms, transcript: s.transcript_path.clone() }).collect()
+    state.sessions.iter().map(|s| Probe { id: s.id.clone(), pid: s.pid, created_ms: s.created_ms, transcript: s.transcript_path.clone(),
+        watch_interrupt: s.own == crate::model::AgentState::NeedsPermission }).collect()
 }
 
 pub fn gather(probes: &[Probe]) -> Facts {
@@ -53,7 +54,42 @@ pub fn gather(probes: &[Probe]) -> Facts {
         let transcript_mtime_ms = s.transcript.as_ref()
             .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())
             .and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
-        f.sessions.insert(s.id.clone(), SessionFacts { pid_alive, transcript_mtime_ms });
+        let interrupted_at_ms = if s.watch_interrupt { s.transcript.as_deref().and_then(|p| interrupted_at(std::path::Path::new(p))) } else { None };
+        f.sessions.insert(s.id.clone(), SessionFacts { pid_alive, transcript_mtime_ms, interrupted_at_ms });
     }
     f
+}
+
+/// Timestamp of the newest interrupt marker in the last 128 KiB of a transcript, if any.
+pub fn interrupted_at(path: &std::path::Path) -> Option<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(128 * 1024))).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    String::from_utf8_lossy(&buf).lines().rev()
+        .filter(|l| l.contains("[Request interrupted by user") && l.contains("\"type\":\"user\""))
+        .find_map(|l| {
+            let v: serde_json::Value = serde_json::from_str(l).ok()?;
+            crate::usage::parse_rfc3339_ms(v["timestamp"].as_str()?)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn finds_the_newest_interrupt_marker_in_a_transcript_tail() {
+        let p = std::env::temp_dir().join(format!("ct-transcript-{}.jsonl", std::process::id()));
+        let row = |t: &str, text: &str| format!("{{\"type\":\"user\",\"timestamp\":\"{t}\",\"message\":{{\"role\":\"user\",\"content\":[{{\"type\":\"text\",\"text\":\"{text}\"}}]}}}}\n");
+        let body = row("2026-12-09T10:00:00.000Z", "[Request interrupted by user]")
+            + &row("2026-12-09T10:05:00.000Z", "hello")
+            + &row("2026-12-09T10:07:30.500Z", "[Request interrupted by user for tool use]")
+            + "{ half a line";
+        std::fs::write(&p, body).unwrap();
+        assert_eq!(interrupted_at(&p), crate::usage::parse_rfc3339_ms("2026-12-09T10:07:30.500Z"));
+        std::fs::write(&p, row("2026-12-09T10:05:00Z", "hello")).unwrap();
+        assert_eq!(interrupted_at(&p), None);
+        assert_eq!(interrupted_at(&std::env::temp_dir().join("nope.jsonl")), None);
+    }
 }
