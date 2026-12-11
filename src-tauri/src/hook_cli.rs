@@ -72,6 +72,31 @@ mod sys {
         }
         1
     }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(pid: u32) -> i32;
+        fn FreeConsole() -> i32;
+        fn GetConsoleWindow() -> isize;
+    }
+    #[link(name = "user32")]
+    extern "system" { fn GetAncestor(h: isize, flags: u32) -> isize; }
+
+    /// The visible window hosting our parent's console. Windows Terminal runs every window in one
+    /// process, so the pid alone can't tell its windows apart; its ConPTY pseudo-window is owned by the real one.
+    pub fn console_owner() -> Option<(isize, u32)> {
+        unsafe {
+            let attached = AttachConsole(u32::MAX) != 0; // ATTACH_PARENT_PROCESS
+            let c = GetConsoleWindow();
+            if attached { FreeConsole(); }
+            if c == 0 { return None; }
+            let h = GetAncestor(c, 3); // GA_ROOTOWNER
+            if h == 0 || IsWindowVisible(h) == 0 { return None; }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, &mut pid);
+            Some((h, pid))
+        }
+    }
+
     /// Visible, unowned, titled top-level windows as (hwnd, pid).
     pub fn windows() -> Vec<(isize, u32)> {
         let mut v: Vec<(isize, u32)> = vec![];
@@ -83,6 +108,7 @@ mod sys {
 mod sys {
     pub fn processes() -> Vec<super::Proc> { vec![] }
     pub fn windows() -> Vec<(isize, u32)> { vec![] }
+    pub fn console_owner() -> Option<(isize, u32)> { None }
 }
 
 /// Ancestors of `start` (nearest first), max 12 hops, stopping at the shell/login processes.
@@ -132,7 +158,9 @@ fn forward() -> Option<()> {
     let procs = sys::processes();
     let chain = ancestry(&procs, procs.iter().find(|p| p.pid == std::process::id())?.ppid);
     dbg("chain built");
-    let (claude_pid, window_pid, hwnd) = pick(&chain, &sys::windows());
+    let (claude_pid, mut window_pid, mut hwnd) = pick(&chain, &sys::windows());
+    // prefer the console's owner window, but only when it belongs to a process in our chain (the terminal)
+    if let Some((h, pid)) = sys::console_owner().filter(|w| chain.iter().any(|p| p.pid == w.1)) { window_pid = Some(pid); hwnd = Some(h); }
     payload["widget"] = json!({
         "claude_pid": claude_pid, "claude_created_ms": claude_pid.and_then(facts::process_created_ms),
         "window_pid": window_pid, "hwnd": hwnd,
