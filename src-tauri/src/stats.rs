@@ -133,7 +133,7 @@ pub fn compute(root: &Path, now_ms: u64, tz_offset_min: i32, cache: &mut ScanCac
         st.est_cost_usd += c;
         st.messages += 1;
         if price_for(&m.model).is_none() { unpriced.insert(m.model.clone()); }
-        days.insert(m.day);
+        if m.t.iter().sum::<u64>() > 0 { days.insert(m.day); } // streak = days the bars count (zero-usage rows such as synthetic messages do not)
         if (today - 6..=today).contains(&m.day) {
             let tok = m.t.iter().sum::<u64>();
             s.daily[(m.day - (today - 6)) as usize] += tok;
@@ -311,6 +311,20 @@ mod tests {
         assert_eq!(s.daily, [0, 2, 0, 2, 4, 4, 0], "the window slides with the day");
     }
 
+
+    #[test]
+    fn streak_only_counts_days_with_tokens_like_the_bars() {
+        let d = dir("zero");
+        let mut body = String::new();
+        // Dec 8 and Dec 10 have usage; Dec 9 only a zero-usage row (e.g. a synthetic message)
+        body += &row("a", "r", "s", "2026-12-08T10:00:00Z", "claude-haiku-4-5", r#"{"input_tokens":1,"output_tokens":1}"#);
+        body += &row("b", "r", "s", "2026-12-09T10:00:00Z", "<synthetic>", r#"{"input_tokens":0,"output_tokens":0}"#);
+        body += &row("c", "r", "s", "2026-12-10T10:00:00Z", "claude-haiku-4-5", r#"{"input_tokens":1,"output_tokens":1}"#);
+        std::fs::write(d.join("proj/z.jsonl"), body).unwrap();
+        let s = compute(&d, NOW, 0, &mut ScanCache::default());
+        assert_eq!(s.daily[5], 0, "Dec 9 bar is empty");
+        assert_eq!(s.streak_days, 1, "so Dec 9 must not extend the streak");
+    }
     #[test]
     fn price_matching_prefers_the_longest_key() {
         assert_eq!(price_for("claude-opus-4-1-20250805").unwrap().input, 15.0);
