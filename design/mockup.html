@@ -84,7 +84,7 @@ const sp=(s,o={})=>{const u=o.t&&s!=='stale'?`sprites/tint/tint${o.t}-${s}.png`:
 const ACCN=['cap','headphones','glasses','bow','beanie','crown'];
 const ACCI={'api-server':0,'web-app':1,'dotfiles':2,'pcb-notes':3,'scratch':4,'no sessions':5};
 const mi=(s,o={})=>{const u=o.t?`sprites/tint/tint${o.t}-mini-${s}.png`:`sprites/mini-${s}.png`,n=MI[s][0],f=MI[s][1];
- return `<i class="sp" style="--px:14px;--img:url(${u});--n:${n};--fps:${f}"></i>`+(o.k?lay(`sprites/ctx/pack${o.k}-mini-${s}.png`,n,f,14):'')+(o.a==null?'':lay(`sprites/acc/${ACCN[o.a]}-mini-${s}.png`,n,f,14))+(o.t>=2?lay('sprites/overlay-sweat-mini.png',4,3,14):'')};
+ return `<i class="sp" style="--px:14px;--img:url(${u});--n:${n};--fps:${f}"></i>`+(o.k?lay(`sprites/ctx/pack${o.k}-mini-${s}.png`,n,f,14):'')+(o.a==null?'':lay(`sprites/acc/${ACCN[o.a]}-mini-${s}.png`,n,f,14))};
 const mw=(s,o)=>`<span class="pw" style="width:14px;height:14px">${mi(s,o)}</span>`;
 const ico=n=>`<img class="ico" src="sprites/acc/icon-${ACCN[ACCI[n]]}.png">`;
 const lvl=p=>p>=90?'crit':p>=70?'warn':'';
