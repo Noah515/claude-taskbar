@@ -227,7 +227,7 @@ pub fn open_settings(app: &AppHandle) {
             return;
         }
         let b = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("settings.html".into()))
-            .title("Claude Taskbar settings").inner_size(420.0, 520.0).resizable(false).maximizable(false).center()
+            .title("Claude Taskbar settings").inner_size(420.0, 440.0).resizable(false).maximizable(false).center()
             .additional_browser_args(BROWSER_ARGS);
         if let Err(e) = b.build() { crate::app::log(&format!("settings window: {e}")); }
     });

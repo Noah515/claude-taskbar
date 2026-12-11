@@ -6,7 +6,7 @@ import { meter } from './usage';
 
 const FRAMES: Record<string, [number, number]> = { // [frames, fps] from design/sprites/states.json
   asleep: [4, 2], thinking: [4, 3], typing: [4, 8], searching: [4, 4], running: [4, 8], 'needs-permission': [4, 5],
-  done: [4, 6], error: [2, 2], stale: [1, 1], 'overlay-sweat': [4, 3], 'overlay-sweat-mini': [4, 3],
+  done: [4, 6], error: [2, 2], stale: [1, 1], 'overlay-sweat': [4, 3],
   'mini-asleep': [2, 2], 'mini-working': [2, 4], 'mini-thinking': [3, 3], 'mini-needs-permission': [2, 5], 'mini-done': [2, 6],
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -25,8 +25,7 @@ export const accessory = (acc: number, name: string, base: number, dpr: number) 
 const mini = (k: MiniKind, dpr: number, acc: number | null, ctx: number, heat: number) =>
   `<span class="mw">${sprite(`mini-${k}`, 14, dpr, '', heat ? `tint/tint${heat}-mini-${k}` : `mini-${k}`)}`
   + (ctx ? sprite(`mini-${k}`, 14, dpr, 'ov', `ctx/pack${ctx}-mini-${k}`) : '')
-  + (acc == null ? '' : accessory(acc, `mini-${k}`, 14, dpr))
-  + (heat >= 2 ? sprite('overlay-sweat-mini', 14, dpr, 'ov') : '') + '</span>';
+  + (acc == null ? '' : accessory(acc, `mini-${k}`, 14, dpr)) + '</span>';
 
 function meterHtml(u: UsageView, hideReset: boolean, now: number) {
   const m = meter(u, now);
