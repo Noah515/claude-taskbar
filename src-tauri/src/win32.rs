@@ -33,6 +33,8 @@ extern "system" {
     pub fn SetWindowLongPtrW(h: H, i: i32, v: isize) -> isize;
     pub fn SetForegroundWindow(h: H) -> i32;
     pub fn GetForegroundWindow() -> H;
+    pub fn BringWindowToTop(h: H) -> i32;
+    pub fn AttachThreadInput(a: u32, b: u32, attach: i32) -> i32;
     pub fn GetWindowThreadProcessId(h: H, pid: *mut u32) -> u32;
     pub fn EnumWindows(cb: unsafe extern "system" fn(H, isize) -> i32, l: isize) -> i32;
     pub fn FlashWindowEx(i: *const FlashInfo) -> i32;
@@ -62,6 +64,7 @@ extern "system" {
     pub fn OpenProcess(access: u32, inherit: i32, pid: u32) -> H;
     pub fn GetExitCodeProcess(h: H, code: *mut u32) -> i32;
     pub fn CloseHandle(h: H) -> i32;
+    pub fn GetCurrentThreadId() -> u32;
 }
 
 pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }

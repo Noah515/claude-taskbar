@@ -102,7 +102,7 @@ fn card_gc() {
     *CARD.lock().unwrap() = None;
 }
 
-unsafe extern "system" fn on_foreground(_: H, _: u32, _: H, _: i32, _: i32, _: u32, _: u32) { reassert(); }
+unsafe extern "system" fn on_foreground(_: H, _: u32, fg: H, _: i32, _: i32, _: u32, _: u32) { crate::focus::foreground_changed(fg); reassert(); }
 
 unsafe extern "system" fn wndproc(h: H, m: u32, wp: usize, lp: isize) -> isize {
     const WM_TIMER: u32 = 0x113; const WM_DISPLAYCHANGE: u32 = 0x7E; const WM_DPICHANGED: u32 = 0x2E0; const WM_SETTINGCHANGE: u32 = 0x1A;
