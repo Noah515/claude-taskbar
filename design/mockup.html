@@ -30,12 +30,13 @@ h2 span{font-weight:400;color:#8a8a92;margin-left:8px}
 .use.na{display:block;color:var(--text-3);line-height:1.35;min-width:96px}
 .use.na small{display:block;font-size:11px}
 /* agents */
-.agents{display:flex;align-items:center;gap:4px}
-.ag{display:flex;flex-direction:column;align-items:center;width:58px;padding:3px 0 2px;border-radius:var(--r-1);position:relative}
+.agents{display:flex;align-items:center;gap:10px}
+.ag{display:flex;flex-direction:column;align-items:center;padding:6px 4px;border-radius:var(--r-1);position:relative}
 .ag:hover,.ag.on{background:var(--hover)}
 .ag .row1{display:flex;align-items:center;gap:2px;height:24px}
 .ag .nm{font-size:11px;line-height:13px;margin-top:2px;max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);padding:0 2px;border-radius:var(--r-1)}
-.ag.need .nm{background:var(--chip-bg);color:var(--chip-fg);font-weight:600;box-shadow:0 0 0 1px var(--chip-edge)}
+.ag.need{background:var(--need-well)}
+.ico{width:12px;height:12px;image-rendering:pixelated;margin-right:6px;vertical-align:-1px}
 .minis{display:grid;grid-template-columns:repeat(2,14px);grid-auto-rows:12px;gap:0 0;margin-left:-2px}
 .ov{position:absolute;left:0;top:0}.pw{position:relative;width:24px;height:24px}
 .dot{position:absolute;right:-3px;top:-2px;width:6px;height:6px;border-radius:50%;background:var(--chip-bg);box-shadow:0 0 0 1px #4A2418}
@@ -45,7 +46,6 @@ h2 span{font-weight:400;color:#8a8a92;margin-left:8px}
 .more{width:28px;height:20px;border-radius:var(--r-1);background:var(--hover);display:grid;place-items:center;font-weight:600;font-variant-numeric:tabular-nums;margin-left:2px}
 /* collapse levels (STYLE.md): c1 names hidden, c2 minis -> badge, c3 compact meter */
 .badge{display:none;min-width:16px;height:14px;border-radius:var(--r-1);background:var(--hover);font:600 10px/14px var(--font);text-align:center;padding:0 2px;color:var(--text-2)}
-.c1 .ag{width:auto;padding:3px 4px 2px}.c1 .ag:not(.need) .nm{display:none}.c1 .ag.need .nm{width:58px}
 .c2 .minis{display:none}.c2 .badge.on{display:block}
 .c3 .use .r{display:none}
 .budget{position:absolute;top:0;bottom:48px;width:0;border-left:1px dashed #f0506e;z-index:9}
@@ -75,13 +75,17 @@ h2 span{font-weight:400;color:#8a8a92;margin-left:8px}
 <script>
 const SP={asleep:[4,2],idle:[4,1],thinking:[4,3],typing:[4,8],searching:[4,4],running:[4,8],'needs-permission':[4,5],done:[4,6],sweating:[4,3],error:[2,2],stale:[1,1]};
 const MI={asleep:[2,2],working:[2,4],thinking:[3,3],'needs-permission':[2,5],done:[2,6]};
-const sp=(s)=>`<i class="sp" style="--img:url(sprites/${s}.png);--n:${SP[s][0]};--fps:${SP[s][1]}"></i>`;
-const mi=(s)=>`<i class="sp" style="--px:14px;--img:url(sprites/mini-${s}.png);--n:${MI[s][0]};--fps:${MI[s][1]}"></i>`;
+const sp=(s,a)=>`<i class="sp" style="--img:url(sprites/${s}.png);--n:${SP[s][0]};--fps:${SP[s][1]}"></i>`+(a==null?'':`<i class="sp ov" style="--img:url(sprites/acc/${ACCN[a]}-${s}.png);--n:${SP[s][0]};--fps:${SP[s][1]}"></i>`);
+const ACCN=['cap','headphones','glasses','bow','beanie','crown'];
+const ACCI={'api-server':0,'web-app':1,'dotfiles':2,'pcb-notes':3,'scratch':4,'no sessions':5};
+const mi=(s,a)=>`<i class="sp" style="--px:14px;--img:url(sprites/mini-${s}.png);--n:${MI[s][0]};--fps:${MI[s][1]}"></i>`+(a==null?'':`<i class="sp ov" style="--px:14px;--img:url(sprites/acc/${ACCN[a]}-mini-${s}.png);--n:${MI[s][0]};--fps:${MI[s][1]}"></i>`);
+const mw=(s,a)=>`<span class="pw" style="width:14px;height:14px">${mi(s,a)}</span>`;
+const ico=n=>`<img class="ico" src="sprites/acc/icon-${ACCN[ACCI[n]]}.png">`;
 const lvl=p=>p>=90?'crit':p>=70?'warn':'';
 const use=(a,b,na,on)=>na?`<div class="use na${on?' on':''}">usage unavailable<small>retrying in 4 min</small></div>`:
  `<div class="use${on?' on':''}"><span class="v ${lvl(a[0])}">${a[0]}%</span><span class="k">5h</span><div class="bar ${lvl(a[0])}"><b style="width:${a[0]}%"></b></div><span class="r">resets ${a[1]}</span></div>`;
 const ov=`<i class="sp ov" style="--img:url(sprites/overlay-sweat.png);--n:4;--fps:3"></i>`;
-const ag=(name,state,minis=[],cls='',sweat=0)=>`<div class="ag ${cls}"><div class="row1"><div class="pw">${sp(state)}${sweat?ov:''}${cls.includes('sub')?'<i class="dot"></i>':''}</div>${minis.length?`<div class="minis">${minis.slice(0,4).map(mi).join('')}</div>${minis.length>1?`<i class="badge on">+${minis.length}</i>`:''}`:''}</div><div class="nm">${name}</div></div>`;
+const ag=(name,state,minis=[],cls='',sweat=0)=>{const a=ACCI[name]??5;return `<div class="ag ${cls}" title="${name}"><div class="row1"><div class="pw">${sp(state,a)}${sweat?ov:''}${cls.includes('sub')?'<i class="dot"></i>':''}</div>${minis.length?`<div class="minis">${minis.slice(0,4).map(m=>mw(m,a)).join('')}</div>${minis.length>1?`<i class="badge on">+${minis.length}</i>`:''}`:''}</div></div>`};
 const bars=[0,0,0,0,0,0,1,0,2,5,8,7,4,6,9,12,8,5,3,6,2,1,0,0];
 function scene(o,theme,zoom){
   const strip=`<div class="strip ${o.lv||''}">${use(o.u1||[42,'1h 12m'],o.u2||[18,'3d 4h'],o.na,o.statsOpen)}<div class="agents">${(o.agents||[]).join('')}${o.more?`<div class="more">+${o.more}</div>`:''}</div></div>`;
@@ -97,20 +101,20 @@ function scene(o,theme,zoom){
    ${o.budget?`<div class="budget" style="left:${o.budget}px"><span>${o.budget} px budget</span></div>`:''}${stats}${card}<div class="tb"><div class="pins"><i></i><i></i><i></i><i></i><i></i></div>${strip}</div></div></div>`;
 }
 const AG=(n,s,m,c)=>ag(n,s,m,c);
-const hover=`<div class="hd"><b>api-server</b><span class="st">typing &middot; 2m 14s</span></div>
+const hover=`<div class="hd"><b>${ico('api-server')}api-server</b><span class="st">typing &middot; 2m 14s</span></div>
  <div class="tool">Edit src/routes/usage.ts</div><div class="meta">context 61% &middot; started 14:02</div>
- <div class="sub">${mi("working")}<span>explore-routes</span><span>searching</span><span>0:42</span>${mi("working")}<span>test-runner</span><span>running</span><span>1:03</span></div>
+ <div class="sub">${mw("working",0)}<span>explore-routes</span><span>searching</span><span>0:42</span>${mw("working",0)}<span>test-runner</span><span>running</span><span>1:03</span></div>
  <div class="hint">Click to open this terminal</div>`;
-const adopted=`<div class="hd"><b>scratch</b><span class="st">thinking</span></div>
+const adopted=`<div class="hd"><b>${ico('scratch')}scratch</b><span class="st">thinking</span></div>
  <div class="tool">Bash npm test</div><div class="meta">started before widget &middot; elapsed unknown</div>
  <div class="hint">Click to look for this terminal (best effort)</div>`;
 const SC=[
  ['0 agents','Meter plus one sleeping sprite so it never looks broken. Hover: No Claude Code sessions running.',{agents:[ag('','asleep')]}],
  ['1 working + 2 subagents','Typing. Minis are the subagents (searching, running).',{agents:[AG('api-server','typing',['working','working'])]}],
- ['1 needs permission','Amber chip on the name, wave, chime. Other agent keeps working.',{agents:[AG('api-server','needs-permission',[],'need'),AG('dotfiles','searching',['working'])]}],
+ ['1 needs permission','Amber well behind the slot, "!" and wave, chime. Other agent keeps working. Each session wears its own accessory.',{agents:[AG('api-server','needs-permission',[],'need'),AG('dotfiles','searching',['working'])]}],
  ['6 sessions, "+N"','Five shown (most urgent first; the amber dot on web-app = a subagent needs you), the rest folded into +1; up to 4 minis per session. Usage at 78% turns amber.',{u1:[78,'0h 41m'],agents:[AG('api-server','needs-permission',[],'need'),AG('web-app','running',['working','working','working'],'sub'),AG('dotfiles','thinking'),AG('pcb-notes','done'),AG('scratch','asleep')],more:1}],
- ['360 px budget (collapse order c1, c2, c3)','Free width 360: names hidden except the amber chip, subagents folded into a count badge, meter drops its reset line. 5 slots + "+1" still fit. Card shows an adopted session: the context row is optional, hidden when unknown.',{lv:'c1 c2 c3',budget:360,u1:[78,'0h 41m'],agents:[AG('api-server','needs-permission',[],'need'),AG('web-app','running',['working','working','working','working'],'sub'),AG('dotfiles','thinking'),AG('pcb-notes','done'),AG('scratch','thinking',[],'on')],more:1,card:adopted,cardX:'250px'}],
- ['Hover card','150 ms ease-out, opens above the strip, never covers the strip.',{agents:[AG('api-server','typing',['working','working'],'on'),AG('dotfiles','asleep')],card:hover,cardX:'88px'}],
+ ['360 px budget (collapse order c1, c2, c3)','Free width 360: subagents folded into a count badge, meter drops its reset line (names are gone; accessories identify sessions). 5 slots + "+1" still fit. Card shows an adopted session: the context row is optional, hidden when unknown.',{lv:'c1 c2 c3',budget:360,u1:[78,'0h 41m'],agents:[AG('api-server','needs-permission',[],'need'),AG('web-app','running',['working','working','working','working'],'sub'),AG('dotfiles','thinking'),AG('pcb-notes','done'),AG('scratch','thinking',[],'on')],more:1,card:adopted,cardX:'250px'}],
+ ['Hover card','The accessory icon replaces the old colour dot. 150 ms ease-out, opens above the strip, never covers the strip.',{agents:[AG('api-server','typing',['working','working'],'on'),AG('dotfiles','asleep')],card:hover,cardX:'88px'}],
  ['Stats popover','Click the meter. Numbers from local transcripts.',{stats:1,statsOpen:1,agents:[AG('api-server','typing',['working']),AG('dotfiles','asleep')]}],
  ['Usage unavailable','Left: endpoint failed, agents unaffected. Agents keep their state; stale (grey) means no events for a while.',{na:1,agents:[AG('api-server','typing'),AG('dotfiles','stale')]}],
  ['Usage at 91%','Sweat is an overlay on any pose (not a state); meter red above 90%.',{u1:[91,'0h 18m'],u2:[64,'1d 9h'],agents:[AG('api-server','typing',['working'],'',1),AG('dotfiles','thinking',[],'',1)]}],

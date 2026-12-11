@@ -11,6 +11,8 @@ OUTL, EYE, CREAM = H("#4A2418"), H("#2B1710"), H("#FFF4EC")
 AMBER, KEY1, KEY2 = H("#FFB224"), H("#8A8A94"), H("#5E5E68")
 DROP, GLASS, GRAY = H("#7CC4FF"), H("#9FD0E8"), H("#8E93A3")
 
+CUR = None  # accessory name while building overlay strips, else None
+
 class Cv:
     def __init__(s, w, h): s.w, s.h, s.p = w, h, {}
     def set(s, x, y, c):
@@ -50,6 +52,7 @@ ARM = {  # rows relative to top t; side L uses x=3,4 and R x=19,20; "out" shifts
 
 def pip(t=6, b=17, eyes="open", la="down", ra="down", legs="stand", tuft="full",
         dx=0, keyboard=None, extra_main=None, extra_fx=None, ground=21):
+    if CUR: return acc_main(CUR, t, dx)
     m, f = Cv(24, 24), Cv(24, 24)
     m.rect(5+dx, t, 18+dx, b, BODY)
     for x, y in ((5, t), (18, t), (5, b), (18, b)): m.p.pop((x+dx, y), None)
@@ -96,29 +99,113 @@ def glass(x, y):
 def speed(n):
     return lambda f: [f.rect(0, 12 + 2*i, 1 + (n + i) % 2, 12 + 2*i, GRAY) for i in range(3)]
 
-S = {}  # state -> (fps, [frames])
-S["asleep"]  = (2, [pip(t=t, b=20, eyes="closed", tuft="droop", legs="foot", extra_fx=zs(*zp), la="down", ra="down")
-                    for t, zp in ((11, [(19, 9)]), (12, [(20, 7)]), (11, [(20, 7), (18, 4)]), (12, [(18, 4)]))])
-S["thinking"]= (3, [pip(eyes="up", ra="mid", extra_fx=dots(n)) for n in (1, 2, 3, 2)])
-S["typing"]  = (8, [pip(eyes="open", la=a, ra=r, legs="none", keyboard=True) for a, r in
-                    (("low", "down"), ("down", "low"), ("low", "down"), ("down", "low"))])
-S["searching"]=(4, [pip(eyes=e, ra="mid", extra_main=glass(20, y)) for e, y in
-                    (("right", 5), ("right", 6), ("up", 5), ("left", 6))])
-S["running"] = (8, [pip(t=t, legs=l, eyes="right", la="mid", ra="mid", extra_fx=speed(n)) for t, l, n in
-                    ((6, "runA", 0), (7, "stand", 1), (6, "runB", 0), (7, "stand", 1))])
-S["needs-permission"] = (5, [pip(eyes="wide", ra=a, extra_main=bang) for a in ("up", "upout", "up", "upout")])
-S["done"]    = (6, [pip(t=t, b=t+11, eyes="happy", la="up", ra="up", legs=l, extra_main=spark(p)) for t, l, p in
-                    ((7, "stand", [(2, 3)]), (5, "short", [(2, 3), (21, 5)]), (3, "short", [(21, 5)]), (5, "short", [(2, 6)]))])
-S["error"]   = (2, [pip(t=t, b=17+(t-6)*0, eyes="x", tuft="droop", la="down", ra="down") for t in (6, 7)])
-QM = [(20, 0), (21, 0), (22, 1), (21, 2), (21, 4)]
-st = pip(eyes="open", tuft="short", extra_fx=lambda f: f.pix(QM, GRAY))
-S["stale"]   = (1, [Image.merge("RGBA", (*(Image.merge("RGB", st.split()[:3]).convert("L"),)*3, st.split()[3]))])
+# ---------------- accessories (overlay layers, one per session/project) ----------------
+# Order matters: the app's project hash indexes into ACC. Shapes differ, colours are secondary (colour-blind safe).
+# Anchored to the body top row t (and dx), so every pose/frame has its own aligned overlay strip.
+# Nothing reaches x>=19 above row 7, so the amber "!" (x20-21, y0-5) and the waving arm are never covered.
+ACC = ["cap", "headphones", "glasses", "bow", "beanie", "crown"]
+BLUE, BLUE_D, BLUE_H = H("#4A74D9"), H("#2E4A99"), H("#86A6F0")
+PHONE, PHONE_C, PHONE_H = H("#3C3C48"), H("#7A7A8C"), H("#B4B4C4")
+FRAME, GLINT = H("#2B1710"), H("#FFF4EC")
+PINK, PINK_D = H("#E8508C"), H("#B02F66")
+TEAL, TEAL_D = H("#2E9C94"), H("#1E6E68")
+SILVER, SILVER_D, GEM = H("#E4E8F0"), H("#A9B0C0"), H("#8E6FE6")
+NOOUT = {"glasses"}  # thin dark frame is its own outline
+
+def acc_main(name, t, dx=0):
+    c = Cv(24, 24)
+    def R(x0, x1, y0, y1, col): c.rect(x0+dx, y0, x1+dx, y1, col)
+    def P(pts, col): c.pix(pts, col, dx)
+    if name == "cap":
+        R(8, 15, t-2, t-2, BLUE); R(6, 17, t-1, t, BLUE); R(8, 11, t-1, t-1, BLUE_H); R(2, 5, t, t, BLUE_D)
+    elif name == "headphones":
+        R(7, 16, t-2, t-2, PHONE); P([(6, t-1), (17, t-1), (5, t), (18, t), (5, t+1), (18, t+1)], PHONE)
+        R(5, 6, t+2, t+5, PHONE_C); R(17, 18, t+2, t+5, PHONE_C); P([(6, t+3), (17, t+3)], PHONE_H)
+    elif name == "glasses":
+        for x0 in (6, 13):
+            R(x0, x0+4, t+1, t+1, FRAME); R(x0, x0+4, t+6, t+6, FRAME)
+            R(x0, x0, t+2, t+5, FRAME); R(x0+4, x0+4, t+2, t+5, FRAME)
+        R(11, 12, t+3, t+3, FRAME); P([(5, t+3), (18, t+3), (7, t+2), (14, t+2)], FRAME)
+        P([(7, t+2), (14, t+2)], GLINT)
+    elif name == "bow":
+        R(4, 5, t-1, t+1, PINK); R(8, 9, t-1, t+1, PINK); R(6, 7, t, t, PINK_D); P([(5, t), (8, t)], PINK)
+    elif name == "beanie":
+        R(11, 12, t-4, t-3, GLINT); R(7, 16, t-2, t-2, TEAL); R(6, 17, t-1, t-1, TEAL); R(5, 18, t, t+1, GLINT)
+        P([(6, t+1), (8, t+1), (10, t+1), (12, t+1), (14, t+1), (16, t+1)], SILVER_D)
+    elif name == "crown":
+        P([(7, t-3), (11, t-3), (12, t-3), (16, t-3)], SILVER); R(7, 16, t-2, t-1, SILVER); R(7, 16, t-1, t-1, SILVER_D)
+        P([(11, t-1), (12, t-1)], GEM)
+    return render(c, Cv(24, 24), 24, 24) if name not in NOOUT else _flat(c, 24, 24)
+
+def acc_mini(name, t):
+    c = Cv(14, 14)
+    R = lambda x0, x1, y0, y1, col: c.rect(x0, y0, x1, y1, col); P = c.pix
+    if name == "cap":
+        R(4, 9, t-1, t-1, BLUE); R(3, 10, t, t, BLUE); R(1, 2, t, t, BLUE_D)
+    elif name == "headphones":
+        R(4, 9, t-1, t-1, PHONE); P([(3, t), (3, t+1), (10, t), (10, t+1)], PHONE); R(3, 3, t+2, t+3, PHONE_C); R(10, 10, t+2, t+3, PHONE_C)
+    elif name == "glasses":  # one open rectangle: cream top/bottom bars and end posts, eyes stay visible between
+        R(4, 9, t+1, t+1, GLINT); R(4, 9, t+4, t+4, GLINT); R(4, 4, t+2, t+3, GLINT); R(9, 9, t+2, t+3, GLINT)
+    elif name == "bow":
+        P([(3, t-1), (5, t-1), (3, t), (5, t), (3, t+1), (5, t+1)], PINK); P([(4, t)], PINK_D)
+    elif name == "beanie":
+        R(6, 7, t-3, t-3, GLINT); R(5, 8, t-2, t-2, TEAL); R(4, 9, t-1, t-1, TEAL); R(3, 10, t, t, GLINT)
+    elif name == "crown":
+        P([(4, t-2), (6, t-2), (7, t-2), (9, t-2)], SILVER); R(4, 9, t-1, t-1, SILVER)
+    return render(c, Cv(14, 14), 14, 14) if name not in NOOUT else _flat(c, 14, 14)
+
+def _flat(c, w, h):
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for (x, y), col in c.p.items(): img.putpixel((x, y), col)
+    return img
+
+# 12x12 icons for the hover-card row (replace the colour dot): b main, d dark, w light, k frame, p pink, t teal, s silver, g gem, c cup
+ICONS = {
+ "cap": ["............", "............", "....bbbb....", "..bbbbbbbb..", ".bbbbbbbbbb.", "dddddddbbbb.", "............", "............", "............", "............", "............", "............"],
+ "headphones": ["............", "...kkkkkk...", "..k......k..", ".k........k.", ".k........k.", "cc........cc", "cc........cc", "cc........cc", "cc........cc", "............", "............", "............"],
+ "glasses": ["............", "............", "............", ".kkkk..kkkk.", ".k..kkkk..k.", ".k..k..k..k.", ".kkkk..kkkk.", "............", "............", "............", "............", "............"],
+ "bow": ["............", "............", "..pp....pp..", ".pppp..pppp.", ".ppppddpppp.", ".pppp..pppp.", "..pp....pp..", "............", "............", "............", "............", "............"],
+ "beanie": ["............", ".....ww.....", ".....ww.....", "...tttttt...", "..tttttttt..", ".tttttttttt.", ".wwwwwwwwww.", ".wdwdwdwdww.", "............", "............", "............", "............"],
+ "crown": ["............", "............", ".s...ss...s.", ".ss.ssss.ss.", ".ssssssssss.", ".sssggggsss.", ".ssssssssss.", "............", "............", "............", "............", "............"],
+}
+ICOL = {"b": BLUE, "d": BLUE_D, "w": GLINT, "k": PHONE, "c": PHONE_C, "p": PINK, "t": TEAL, "s": SILVER, "g": GEM}
+def icon(name):
+    c = Cv(12, 12)
+    ICOL = dict(globals()["ICOL"])  # icons sit on a card, so frames use lighter tones than the sprite overlays
+    if name == "glasses": ICOL["k"] = GLINT
+    if name == "headphones": ICOL["k"], ICOL["c"] = PHONE_C, PHONE_H
+    for y, row in enumerate(ICONS[name]):
+        for x, ch in enumerate(row):
+            if ch != ".": c.set(x, y, {"d": PINK_D if name == "bow" else ICOL["d"]}.get(ch, ICOL[ch]))
+    return render(c, Cv(12, 12), 12, 12)
+
+def build_S():
+    S = {}  # state -> (fps, [frames])
+    S["asleep"]  = (2, [pip(t=t, b=20, eyes="closed", tuft="droop", legs="foot", extra_fx=zs(*zp), la="down", ra="down")
+                        for t, zp in ((11, [(19, 9)]), (12, [(20, 7)]), (11, [(20, 7), (18, 4)]), (12, [(18, 4)]))])
+    S["thinking"]= (3, [pip(eyes="up", ra="mid", extra_fx=dots(n)) for n in (1, 2, 3, 2)])
+    S["typing"]  = (8, [pip(eyes="open", la=a, ra=r, legs="none", keyboard=True) for a, r in
+                        (("low", "down"), ("down", "low"), ("low", "down"), ("down", "low"))])
+    S["searching"]=(4, [pip(eyes=e, ra="mid", extra_main=glass(20, y)) for e, y in
+                        (("right", 5), ("right", 6), ("up", 5), ("left", 6))])
+    S["running"] = (8, [pip(t=t, legs=l, eyes="right", la="mid", ra="mid", extra_fx=speed(n)) for t, l, n in
+                        ((6, "runA", 0), (7, "stand", 1), (6, "runB", 0), (7, "stand", 1))])
+    S["needs-permission"] = (5, [pip(eyes="wide", ra=a, extra_main=bang) for a in ("up", "upout", "up", "upout")])
+    S["done"]    = (6, [pip(t=t, b=t+11, eyes="happy", la="up", ra="up", legs=l, extra_main=spark(p)) for t, l, p in
+                        ((7, "stand", [(2, 3)]), (5, "short", [(2, 3), (21, 5)]), (3, "short", [(21, 5)]), (5, "short", [(2, 6)]))])
+    S["error"]   = (2, [pip(t=t, b=17+(t-6)*0, eyes="x", tuft="droop", la="down", ra="down") for t in (6, 7)])
+    QM = [(20, 0), (21, 0), (22, 1), (21, 2), (21, 4)]
+    st = pip(eyes="open", tuft="short", extra_fx=lambda f: f.pix(QM, GRAY))
+    S["stale"]   = (1, [Image.merge("RGBA", (*(Image.merge("RGB", st.split()[:3]).convert("L"),)*3, st.split()[3]))])
+    return S
+
 
 def _drop(y):
     m = Cv(24, 24); m.pix([(19, y), (19, y+1)], DROP); return render(m, Cv(24, 24), 24, 24)
 OV = {"overlay-sweat": (3, [_drop(y) for y in (8, 11, 14, 17)])}
 # ---- mini (14x14, 8x7 body, 2 frames) ----
 def mini(t=4, eyes="open", leg=True, arm=None, extra=None, fxl=None):
+    if CUR: return acc_mini(CUR, t)
     m, f = Cv(14, 14), Cv(14, 14)
     m.rect(3, t, 10, t+6, BODY); m.rect(3, t+6, 10, t+6, SHADE); m.rect(10, t+1, 10, t+6, SHADE)
     for x, y in ((3, t), (10, t), (3, t+6), (10, t+6)): m.p.pop((x, y), None)
@@ -132,13 +219,18 @@ def mini(t=4, eyes="open", leg=True, arm=None, extra=None, fxl=None):
     if extra: extra(m)
     if fxl: fxl(f)
     return render(m, f, 14, 14)
-M = {}
-M["asleep"] = (2, [mini(t=6, eyes="closed", leg=False, fxl=lambda f: f.pix([(0, 0), (1, 0), (1, 1), (0, 2), (1, 2)], GRAY, 10, 1 + i)) for i in (0, 1)])
-M["working"] = (4, [mini(t=t, eyes="open", arm=a) for t, a in ((4, [(2, 7), (2, 8)]), (5, [(11, 7), (11, 8)]))])
-M["thinking"] = (3, [mini(eyes="open", fxl=lambda f, n=n: f.pix([(11 + (i % 2), 1 - i//2) for i in range(n)], GRAY)) for n in (1, 2, 3)])
-M["needs-permission"] = (5, [mini(eyes="wide", arm=[(11, 2), (11, 3), (11, 4), (11, 5)] if i == 0 else [(12, 3), (12, 4), (12, 5), (11, 6)],
-                                  extra=lambda m: m.pix([(0, 2), (0, 3), (0, 5)], AMBER)) for i in (0, 1)])
-M["done"] = (6, [mini(t=t, eyes="happy", arm=[(2, t+2), (2, t+3), (11, t+2), (11, t+3)]) for t in (5, 3)])
+def build_M():
+    M = {}
+    M["asleep"] = (2, [mini(t=6, eyes="closed", leg=False, fxl=lambda f: f.pix([(0, 0), (1, 0), (1, 1), (0, 2), (1, 2)], GRAY, 10, 1 + i)) for i in (0, 1)])
+    M["working"] = (4, [mini(t=t, eyes="open", arm=a) for t, a in ((4, [(2, 7), (2, 8)]), (5, [(11, 7), (11, 8)]))])
+    M["thinking"] = (3, [mini(eyes="open", fxl=lambda f, n=n: f.pix([(11 + (i % 2), 1 - i//2) for i in range(n)], GRAY)) for n in (1, 2, 3)])
+    M["needs-permission"] = (5, [mini(eyes="wide", arm=[(11, 2), (11, 3), (11, 4), (11, 5)] if i == 0 else [(12, 3), (12, 4), (12, 5), (11, 6)],
+                                      extra=lambda m: m.pix([(0, 2), (0, 3), (0, 5)], AMBER)) for i in (0, 1)])
+    M["done"] = (6, [mini(t=t, eyes="happy", arm=[(2, t+2), (2, t+3), (11, t+2), (11, t+3)]) for t in (5, 3)])
+    return M
+
+S = build_S()
+M = build_M()
 
 def strip(frames):
     w, h = frames[0].size
@@ -165,3 +257,44 @@ for bg, tag in (("#232225", "dark"), ("#F3F3F3", "light")):
     sc = 6; c = Image.new("RGBA", (W*sc, Hs*sc), H(bg)); c.alpha_composite(sheet.resize((W*sc, Hs*sc), Image.NEAREST))
     c.convert("RGB").save(os.path.join(OUT, f"preview-{tag}.png"))
 print(json.dumps(meta))
+
+# ---- accessory overlays ----
+AOUT = os.path.join(OUT, "acc"); os.makedirs(AOUT, exist_ok=True)
+base_S, base_M = S, M
+acc_meta = {"order": ACC, "icons": {a: f"acc/icon-{a}.png" for a in ACC}, "icon_size": [12, 12],
+            "main": "acc/<accessory>-<state>.png (24x24 frames, same frame count and fps as sprites/<state>.png)",
+            "mini": "acc/<accessory>-mini-<state>.png (14x14 frames, same as sprites/mini-<state>.png)"}
+OVL = {}
+for a in ACC:
+    CUR = a
+    Sa, Ma = build_S(), build_M()
+    CUR = None
+    OVL[a] = (Sa, Ma)
+    for st_name, (fps, fr) in Sa.items():
+        assert len(fr) == len(base_S[st_name][1]); strip(fr).save(os.path.join(AOUT, f"{a}-{st_name}.png"))
+    for st_name, (fps, fr) in Ma.items():
+        assert len(fr) == len(base_M[st_name][1]); strip(fr).save(os.path.join(AOUT, f"{a}-mini-{st_name}.png"))
+    icon(a).save(os.path.join(AOUT, f"icon-{a}.png"))
+json.dump(acc_meta, open(os.path.join(OUT, "accessories.json"), "w"), indent=1)
+
+# contact sheet: accessories x states (first frame), dark and light, 4x
+def contact(bg, path, sc=4):
+    states = ["asleep", "thinking", "typing", "searching", "running", "needs-permission", "done", "error", "stale"]
+    minis = ["asleep", "working", "needs-permission", "done"]
+    cw, pad = 24, 4
+    cols = len(states) + len(minis) + 1
+    W = cols * (cw + pad) + pad; Hh = (len(ACC) + 1) * (cw + pad) + pad
+    img = Image.new("RGBA", (W, Hh), bg)
+    for r, a in enumerate([None] + ACC):
+        y = pad + r * (cw + pad)
+        for ci, s_ in enumerate(states):
+            img.alpha_composite(base_S[s_][1][0], (pad + ci * (cw + pad), y))
+            if a: img.alpha_composite(OVL[a][0][s_][1][0], (pad + ci * (cw + pad), y))
+        for ci, s_ in enumerate(minis):
+            x = pad + (len(states) + ci) * (cw + pad) + 5
+            img.alpha_composite(base_M[s_][1][0], (x, y + 5))
+            if a: img.alpha_composite(OVL[a][1][s_][1][0], (x, y + 5))
+        if a: img.alpha_composite(icon(a), (pad + (cols - 1) * (cw + pad) + 6, y + 6))
+    img.resize((W * sc, Hh * sc), Image.NEAREST).convert("RGB").save(path)
+contact(H("#232225"), os.path.join(OUT, "..", "accessories-dark.png"))
+contact(H("#F3F3F3"), os.path.join(OUT, "..", "accessories-light.png"))

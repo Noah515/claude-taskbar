@@ -39,25 +39,36 @@ Strip height 48 (fills the taskbar, 4 px safe margin). Main sprite 24x24 (art ~1
 Full layout (left-aligned, x=12), widths in logical px:
 1. **Usage meter**, 95 px, one click target: row 1 `42%` (15/600) + `5h`; 3 px bar; row 2 `resets 1h 12m` (11). Amber at 70%, red at 90%. Weekly lives in the tooltip and stats popover.
 2. 16 px gap.
-3. **Agent slots**, 58 px each (4 px apart): sprite 24 + up to **4 minis** (2x2 grid of 14 px, 12 px pitch) + folder name (11 px, ellipsis) below. Order: needs-permission, error, working, thinking, done, asleep, stale; ties by latest event; positions reorder only when a state class changes.
+3. **Agent slots**, 58 px each (10 px between groups): sprite 24 + up to **4 minis** (2x2 grid of 14 px, 12 px pitch) (accessory on both). Optional 10 px short name below, shown only when ALL names fit whole, otherwise none. Order: needs-permission, error, working, thinking, done, asleep, stale; ties by latest event; positions reorder only when a state class changes.
 4. **"+N" chip** (32 px) when sessions are folded; amber if a hidden session needs you.
 5. A subagent in needs-permission puts a 6 px **amber dot** on its parent sprite.
 **Collapse order** (apply in this order, stop as soon as the strip fits; the mockup's 360 px scene shows c1+c2+c3 together, 5 slots + "+1" = ~345 px):
-- **c1** short names hidden (slot = sprite + line only). The amber slot no longer keeps a name chip: it is identified by the amber line, the wave and the hover card.
+- **c1** short names hidden (slot = sprites only; accessory and hover card identify the session).
 - **c2** subagent minis fold into one count badge (`+4`, 16 px) beside the parent.
 - **c3** meter drops its `resets` line (95 -> ~52 px; reset time moves to the tooltip).
 - **c4** fewer slots: lowest-urgency sessions fold into "+N" (always shown if any are folded).
-- Never collapsed: the amber chip, the meter percentage, the "+N" chip. Below ~200 px (should not happen) show the meter and one "+N".
-Needs-permission: the name becomes an **amber chip**, Pip waves with a "!" mark.
-Zero sessions: meter plus one sleeping sprite, NO caption under it (the name slot stays empty); hover `No Claude Code sessions running`; nothing else animates.
+- Never collapsed: the amber well, the meter percentage, the "+N" chip. Below ~200 px (should not happen) show the meter and one "+N".
+Needs-permission: Pip waves with a "!" mark on an amber-tinted slot well (see Session accessory).
+Zero sessions: meter plus one sleeping sprite, NO caption under it ; hover `No Claude Code sessions running`; nothing else animates.
 Usage unavailable: grey `usage unavailable` over `retrying in 4 min`, where the number is the real backoff to the next poll; if the next try time is unknown, `last updated 12 min ago` instead. Agents unaffected.
 
-## Session grouping line (replaces the captions under sprites)
-Captions truncated, so each session group (main sprite + its minis) sits on a **2 px running line** like the native Windows 11 taskbar indicator.
-- Line: full width of the group, 1 px inset each side, 2 px radius, 2 px tall (native is 3 px; 2 keeps it quieter under 24 px sprites). **Needs-permission: the line turns amber and is 3 px**, so the alert does not depend on colour alone (the wave, "!" and chime already repeat it). Gap between groups: 10 px.
-- Colour = project: one of 6 hues from the folder name, tokens `--proj-teal|blue|violet|green|pink|slate` (dark and light values in tokens.css; amber `--line-need`, red is never used). **Assign by hash but resolve collisions**: take the hash's preferred hue, and if a live session already holds it, take the next free one, kept while that session lives. A plain hash of 5 sessions into 6 colours collides most of the time.
-- Colour-blind safety (`tools/cvd.py`, Machado simulation): all 6 hues are >= 3:1 on both bars. Hues are staggered in lightness (violet light, blue dark; teal mid, slate grey) because lightness survives protan/deutan. Residual weak pairs: pink/slate and teal/slate (protan, deutan), light-theme green vs amber (deutan). So colour is never the only identity: group position is stable, the hover card names the project, and short names show (10 px) only when ALL fit whole, otherwise none.
-- Collapse order update: names (c1) are now the 10 px short names above and drop first; lines never collapse.
+## Session accessory (replaces captions and the per-project line)
+Each session is told apart by an **accessory Pip wears**, not by colour: six overlays that differ by silhouette. A session's subagent minis wear the same accessory (14 px versions).
+| # | accessory | silhouette | colours |
+|---|---|---|---|
+| 0 | cap | flat dome with a brim sticking out left | blue |
+| 1 | headphones | arc over the head plus two ear cups | grey |
+| 2 | glasses | two square rims across the eyes with a bridge | dark rims, cream glint |
+| 3 | bow | butterfly bow on the upper left | pink |
+| 4 | beanie | rounded knit hat, pom-pom and ribbed cuff | teal, cream |
+| 5 | crown | three-spike crown with a gem | silver, violet gem |
+- **Assignment:** hash the project folder to an index into this list (order above); if a live session already wears it, take the next free one, kept for that session's life. 6 sessions never share an accessory; the 7th+ would fold into "+N" anyway.
+- **Colour-blind safe:** identity is shape. The colours are secondary and keep to blue, grey, pink, teal, silver, which never collide with amber. No accessory is yellow, orange or gold (amber means needs-you), and none is red. Every overlay carries the sprite's dark outline, so it reads on the dark and the light bar.
+- **Amber "!" stays visible:** the "!" badge sits at x 20-21, y 0-5 and the waving arm at x 19-21; no accessory draws at x >= 19 above row 7 (cap brim goes left, glasses and cups stay on the head). Needs-permission is the sprite's "!" and wave, the chime, and a soft amber well behind the slot (`#FFB224` at 16% alpha on dark, `#8F5700` at 12% on light), not a name chip. If short names are shown (10 px, only when ALL fit whole, otherwise hidden), the needs-permission name keeps the amber chip.
+- **Layout:** 10 px gap between groups (main sprite + its minis). No running line, no coloured underline.
+- **Hover card:** the accessory icon (12x12, `sprites/acc/icon-<name>.png`) replaces the old colour dot before the project name.
+- **Files** (all in `sprites/acc/`, generated by `tools/make_sprites.py`, list in `sprites/accessories.json`): `<accessory>-<state>.png` for the 9 states (24x24 frames) and `<accessory>-mini-<state>.png` for the 5 mini states (14x14 frames). Each strip has the same frame count and fps as the base strip of that state, with the head position of each frame already baked in, so there are no offsets to apply: stack the overlay on the base sprite, same box, same `steps()` animation. Contact sheets: `accessories-dark.png`, `accessories-light.png`.
+- **Not covered by accessories:** the sweat overlay and fx (z, dots, sparkles) are unchanged and draw above the accessory.
 
 ## Hover card and stats popover
 Both open **above** the taskbar, left-aligned to their anchor, 8 px gap, 150 ms ease-out (opacity + 4 px rise), close 100 ms after pointer leaves. Solid card (tokens), no blur.

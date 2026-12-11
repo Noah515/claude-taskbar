@@ -11,15 +11,8 @@
   --chip-edge: transparent;
   --card: #2C2B2E;           --card-edge: #3F3E43; --card-shadow: 0 8px 24px rgba(0,0,0,.45);
   --hover: rgba(255,255,255,.08);
+  --need-well: rgba(255,178,36,.16);  /* soft amber slot well behind a needs-permission session */
   /* project colours: session running line and hover-card dot (no amber, no red); 6.1-8.0:1 on the bar */
-  /* per-project running line (tools/cvd.py: all >= 3:1 on the bar; luminance staggered for colour-blind users) */
-  --proj-teal: #22CDBE;
-  --proj-blue: #3D8BFF;
-  --proj-violet: #D2BEFF;
-  --proj-green: #A8E05C;
-  --proj-pink: #FF7EB6;
-  --proj-slate: #8892A2;
-  --line-need: #FFB224;
 }
 [data-theme="light"] {
   --bar: #F3F3F3;
@@ -32,13 +25,7 @@
   --chip-edge: #8F5700;      /* 1px edge so the chip holds 3:1 against the light bar */
   --card: #FAFAFA;           --card-edge: #E0E0E3; --card-shadow: 0 8px 24px rgba(0,0,0,.18);
   --hover: rgba(0,0,0,.06);
-  --proj-teal: #0A7A72;
-  --proj-blue: #1550B0;
-  --proj-violet: #8E6FE6;
-  --proj-green: #4B7F10;
-  --proj-pink: #C2185B;
-  --proj-slate: #6F7B8A;
-  --line-need: #8F5700;
+  --need-well: rgba(143,87,0,.12);
 }
 :root {
   --font: "Segoe UI Variable Small", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
