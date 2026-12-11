@@ -6,3 +6,6 @@ Copy-Item (Join-Path $root 'design\sprites\*.png') (Join-Path $pub 'sprites') -F
 Copy-Item (Join-Path $root 'design\sprites\states.json') (Join-Path $pub 'sprites') -Force
 Copy-Item (Join-Path $root 'design\tokens.css') $pub -Force
 Write-Host "synced design -> $pub"
+New-Item -ItemType Directory -Force (Join-Path $pub 'sprites\acc') | Out-Null
+Copy-Item (Join-Path $root 'design\sprites\acc\*.png') (Join-Path $pub 'sprites\acc') -Force
+Copy-Item (Join-Path $root 'design\sprites\accessories.json') (Join-Path $pub 'sprites') -Force

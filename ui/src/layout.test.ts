@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
 import type { AgentState, SessionView, Snapshot } from './contract';
-import { assignHues, buildLayout, folds, HUES, order, shortName } from './layout';
+import { ACCESSORIES, assignAccessories, buildLayout, folds, order } from './layout';
 
 const snap = fixture as unknown as Snapshot; // typecheck also proves the shape against contract.ts
 const sess = (id: string, state: AgentState, last = 0, sub: SessionView['subagents'] = []): SessionView =>
@@ -18,45 +18,31 @@ describe('fixture decode', () => {
   });
 });
 
-describe('project names and hues', () => {
-  it('shortName keeps the last path segment minus common prefixes/suffixes', () => {
-    expect(shortName('api-server')).toBe('api-server');
-    expect(shortName('C:\\Users\\dev\\projects\\claude-taskbar')).toBe('taskbar');
-    expect(shortName('/home/dev/web-app')).toBe('web');
-    expect(shortName('notes-main/')).toBe('notes');
-    expect(shortName('claude-')).toBe('claude-'); // never empty
-    expect(shortName('app')).toBe('app');
-  });
-  it('hue collision rule: preferred hue, else next free; same project shares; kept while live', () => {
-    const at = (project: string, startedAtMs: number) => ({ ...sess(project, 'typing'), project, startedAtMs });
-    const names = Array.from({ length: 6 }, (_, i) => 'proj' + i);
-    const ss = names.map((n, i) => at(n, i));
-    const h = assignHues(ss);
-    expect(new Set(h.values()).size).toBe(6); // 6 projects, 6 distinct hues, no collisions
-    expect(h.size).toBe(6);
-    expect(assignHues([...ss, at('proj0', 99)]).get('proj0')).toBe(h.get('proj0')); // same project shares
-    // a later project that hashes onto a held hue takes the next free one
-    const held = h.get('proj0')!;
-    const next = assignHues([at('proj0', 0), at('proj0-twin', 1)], new Map([['proj0', held]]));
+describe('accessories', () => {
+  const at = (project: string, startedAtMs: number) => ({ ...sess(project, 'typing'), project, startedAtMs });
+  const names = Array.from({ length: 6 }, (_, i) => 'proj' + i);
+  const ss = names.map((n, i) => at(n, i));
+  it('collision rule: preferred accessory, else next free; same project shares; kept while live', () => {
+    const a = assignAccessories(ss);
+    expect(new Set(a.values()).size).toBe(6); // 6 projects, 6 distinct accessories
+    expect(assignAccessories([...ss, at('proj0', 99)]).get('proj0')).toBe(a.get('proj0')); // same project shares
+    const held = a.get('proj0')!;
+    const next = assignAccessories([at('proj0', 0), at('proj0-twin', 1)], new Map([['proj0', held]]));
     expect(next.get('proj0')).toBe(held);
-    // stable while live, freed once the session ends
-    const prev = assignHues(ss.slice(0, 3));
-    expect(assignHues(ss, prev).get('proj0')).toBe(prev.get('proj0'));
-    expect(assignHues(ss.slice(1), prev).has('proj0')).toBe(false);
-    expect(HUES).toHaveLength(6);
+    expect(next.get('proj0-twin')).not.toBe(held);
+    const prev = assignAccessories(ss.slice(0, 3));
+    expect(assignAccessories(ss, prev).get('proj0')).toBe(prev.get('proj0')); // stable while live
+    expect(assignAccessories(ss.slice(1), prev).has('proj0')).toBe(false); // freed once it ends
+    expect(ACCESSORIES).toHaveLength(6);
   });
-  it('names show only when every name fits whole; otherwise none, never truncated', () => {
-    const ok = buildLayout(withSessions([sess('api', 'typing'), sess('web', 'thinking')]));
-    expect(ok.showNames).toBe(true);
-    expect(ok.slots.every(s => s.width >= s.short.length * 6 + 8)).toBe(true);
-    expect(buildLayout(withSessions([sess('api', 'typing'), sess('a-very-long-project-name', 'thinking')])).showNames).toBe(false);
-    expect(buildLayout(withSessions([sess('api', 'typing')], 150)).showNames).toBe(false); // names never push past the budget
-    expect(buildLayout(withSessions([])).showNames).toBe(false);
+  it('every slot carries its project accessory; the empty placeholder has no session', () => {
+    const l = buildLayout(withSessions(ss.slice(0, 3)));
+    expect(new Set(l.slots.map(s => s.acc)).size).toBe(3);
+    expect(buildLayout(withSessions([])).slots[0].id).toBe('');
   });
   it('group widths: 8 px padding + sprite + 2 px + minis, 10 px between groups', () => {
     const one = { id: 'x', type: 't', state: 'running' as AgentState, tool: null, startedAtMs: 0, label: null };
-    const l = buildLayout(withSessions([sess('a-very-long-project-name', 'typing', 0, [one, { ...one, id: 'y' }]), sess('b-very-long-project-name', 'thinking')]));
-    expect(l.showNames).toBe(false);
+    const l = buildLayout(withSessions([sess('a', 'typing', 0, [one, { ...one, id: 'y' }]), sess('b', 'thinking')]));
     expect(l.slots.map(s => s.width)).toEqual([8 + 24 + 2 + 28, 8 + 24]);
     expect(l.width).toBe(12 + 95 + 16 + 62 + 10 + 32);
   });
@@ -84,7 +70,7 @@ describe('layout', () => {
     const sub = [one, { ...one, id: 'y' }];
     const ss = ['a', 'b', 'c', 'd', 'e'].map(i => sess(i, 'typing', 0, sub));
     const L = (b: number) => buildLayout(withSessions(ss, b));
-    expect(L(1000)).toMatchObject({ showNames: true, foldMinis: false, hideReset: false });
+    expect(L(1000)).toMatchObject({ foldMinis: false, hideReset: false });
     expect(L(420)).toMatchObject({ foldMinis: true, hideReset: true });
     expect(L(420).slots).toHaveLength(5);
     const tiny = L(250);

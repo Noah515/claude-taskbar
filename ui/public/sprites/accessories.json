@@ -1,0 +1,24 @@
+{
+ "order": [
+  "cap",
+  "headphones",
+  "glasses",
+  "bow",
+  "beanie",
+  "crown"
+ ],
+ "icons": {
+  "cap": "acc/icon-cap.png",
+  "headphones": "acc/icon-headphones.png",
+  "glasses": "acc/icon-glasses.png",
+  "bow": "acc/icon-bow.png",
+  "beanie": "acc/icon-beanie.png",
+  "crown": "acc/icon-crown.png"
+ },
+ "icon_size": [
+  12,
+  12
+ ],
+ "main": "acc/<accessory>-<state>.png (24x24 frames, same frame count and fps as sprites/<state>.png)",
+ "mini": "acc/<accessory>-mini-<state>.png (14x14 frames, same as sprites/mini-<state>.png)"
+}

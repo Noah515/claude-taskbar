@@ -1,6 +1,6 @@
 // Snapshot -> DOM. Keyed patching so unchanged slots keep their CSS animation phase.
 import type { Snapshot, UsageView } from './contract';
-import { buildLayout, folds, HUES, publishHues, type MiniKind, type Slot } from './layout';
+import { ACCESSORIES, buildLayout, folds, publishAccessories, type MiniKind, type Slot } from './layout';
 import { meter } from './usage';
 
 const FRAMES: Record<string, [number, number]> = { // [frames, fps] from design/sprites/states.json
@@ -13,11 +13,16 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 /** Integer scale s = max(1, round(dpr)); CSS box = base*s/dpr so device pixels stay whole. */
 export const spritePx = (base: number, dpr: number) => (base * Math.max(1, Math.round(dpr))) / dpr;
 
-export function sprite(name: string, base: number, dpr: number, cls = '') {
+/** `file` is the PNG under sprites/ (without extension); frames/fps come from `name` (overlays share the base strip's). */
+export function sprite(name: string, base: number, dpr: number, cls = '', file = name) {
   const [n, fps] = FRAMES[name];
-  return `<i class="sp ${cls}" style="--px:${spritePx(base, dpr)}px;background-image:url(sprites/${name}.png);--n:${n};--fps:${fps}"></i>`;
+  return `<i class="sp ${cls}" style="--px:${spritePx(base, dpr)}px;background-image:url(sprites/${file}.png);--n:${n};--fps:${fps}"></i>`;
 }
-const mini = (k: MiniKind, dpr: number) => sprite(`mini-${k}`, 14, dpr);
+/** The session's accessory as a second layer over a base sprite (same box, same animation). */
+export const accessory = (acc: number, name: string, base: number, dpr: number) =>
+  sprite(name, base, dpr, 'ov', `acc/${ACCESSORIES[acc]}-${name}`);
+const mini = (k: MiniKind, dpr: number, acc: number | null) =>
+  `<span class="mw">${sprite(`mini-${k}`, 14, dpr)}${acc == null ? '' : accessory(acc, `mini-${k}`, 14, dpr)}</span>`;
 
 function meterHtml(u: UsageView, hideReset: boolean, now: number) {
   const m = meter(u, now);
@@ -25,12 +30,12 @@ function meterHtml(u: UsageView, hideReset: boolean, now: number) {
   return `<div class="use" title="${esc(m.tip)}"><span class="v ${m.level}">${m.pct}%</span><span class="k">5h</span><div class="bar ${m.level}"><b style="width:${m.pct}%"></b></div>${hideReset ? '' : m.soon ? `<span class="r soon">limit in ${m.soon}</span>` : m.reset ? `<span class="r">resets ${m.reset}</span>` : ''}</div>`;
 }
 
-function slotHtml(s: Slot, o: { showNames: boolean; foldMinis: boolean; dpr: number }) {
+function slotHtml(s: Slot, o: { foldMinis: boolean; dpr: number }) {
+  const acc = s.id ? s.acc : null; // the empty placeholder wears nothing
   const sweat = s.sweat ? sprite('overlay-sweat', 24, o.dpr, 'ov') : '';
   const dot = s.childDot ? '<i class="dot"></i>' : '';
-  const minis = !s.miniCount ? '' : folds(s.miniCount, o.foldMinis) ? `<span class="badge" title="${s.miniCount} subagents">${mini('working', o.dpr)}${s.miniCount}</span>` : `<div class="minis">${s.minis.map(k => mini(k, o.dpr)).join('')}</div>`;
-  const name = o.showNames ? `<div class="nm">${esc(s.short)}</div>` : ''; // only when every name fits whole
-  return `<div class="ag${s.amber ? ' need' : ''}" style="width:${s.width}px;--proj:var(--proj-${HUES[s.color]})" data-id="${esc(s.id)}"${s.id ? '' : ' title="No Claude Code sessions running"'}><div class="row1"><div class="pw">${sprite(s.state, 24, o.dpr)}${sweat}${dot}</div>${minis}</div>${name}</div>`;
+  const minis = !s.miniCount ? '' : folds(s.miniCount, o.foldMinis) ? `<span class="badge" title="${s.miniCount} subagents">${mini('working', o.dpr, acc)}${s.miniCount}</span>` : `<div class="minis">${s.minis.map(k => mini(k, o.dpr, acc)).join('')}</div>`;
+  return `<div class="ag${s.chip ? ' need' : ''}" style="width:${s.width}px" data-id="${esc(s.id)}"${s.id ? '' : ' title="No Claude Code sessions running"'}><div class="row1"><div class="pw">${sprite(s.state, 24, o.dpr)}${acc == null ? '' : accessory(acc, s.state, 24, o.dpr)}${sweat}${dot}</div>${minis}</div></div>`;
 }
 
 const cache = new Map<string, { el: HTMLElement; html: string }>();
@@ -49,19 +54,19 @@ function patch(parent: HTMLElement, items: { key: string; html: string }[]) {
 }
 
 let prevOrder: string[] = [];
-let prevHues: Map<string, number> | undefined;
+let prevAcc: Map<string, number> | undefined;
 /** Draws the strip and returns its content width in logical px. */
 export function render(snap: Snapshot, root: HTMLElement, now = Date.now()) {
   const dpr = window.devicePixelRatio || 1;
-  const lay = buildLayout(snap, prevOrder, prevHues);
-  prevHues = lay.hues;
-  publishHues(lay.hues);
+  const lay = buildLayout(snap, prevOrder, prevAcc);
+  prevAcc = lay.accs;
+  publishAccessories(lay.accs);
   prevOrder = lay.slots.map(s => s.id);
   document.documentElement.dataset.theme = snap.theme;
   root.classList.toggle('paused', !snap.visible);
   const meterEl = root.querySelector<HTMLElement>('#meter')!, agents = root.querySelector<HTMLElement>('#agents')!;
   patch(meterEl, [{ key: 'm', html: meterHtml(snap.usage, lay.hideReset, now) }]);
-  const o = { showNames: lay.showNames, foldMinis: lay.foldMinis, dpr };
+  const o = { foldMinis: lay.foldMinis, dpr };
   patch(agents, [
     ...lay.slots.map(s => ({ key: s.id || 'empty', html: slotHtml(s, o) })),
     ...(lay.more ? [{ key: 'more', html: `<div class="more${lay.more.needsYou ? ' need' : ''}">+${lay.more.count}</div>` }] : []),

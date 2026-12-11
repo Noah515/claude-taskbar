@@ -12,7 +12,6 @@
   --card: #2C2B2E;           --card-edge: #3F3E43; --card-shadow: 0 8px 24px rgba(0,0,0,.45);
   --hover: rgba(255,255,255,.08);
   --need-well: rgba(255,178,36,.16);  /* soft amber slot well behind a needs-permission session */
-  /* project colours: session running line and hover-card dot (no amber, no red); 6.1-8.0:1 on the bar */
 }
 [data-theme="light"] {
   --bar: #F3F3F3;

@@ -26,4 +26,4 @@ html, body { background: transparent; overflow: hidden; user-select: none; curso
 @keyframes fade-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #card.in { animation: none; } }
 .hd b { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.pd { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.ai { flex: none; width: var(--px, 12px); height: var(--px, 12px); background: 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
