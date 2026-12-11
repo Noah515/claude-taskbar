@@ -83,9 +83,12 @@ mod sys {
 
     /// The visible window hosting our parent's console. Windows Terminal runs every window in one
     /// process, so the pid alone can't tell its windows apart; its ConPTY pseudo-window is owned by the real one.
-    pub fn console_owner() -> Option<(isize, u32)> {
+    pub fn console_owner() -> Option<(isize, u32)> { console_owner_of(u32::MAX) } // ATTACH_PARENT_PROCESS
+
+    /// Same, for the console of any process (the widget itself has no console, so attaching is safe).
+    pub fn console_owner_of(target: u32) -> Option<(isize, u32)> {
         unsafe {
-            let attached = AttachConsole(u32::MAX) != 0; // ATTACH_PARENT_PROCESS
+            let attached = AttachConsole(target) != 0;
             let c = GetConsoleWindow();
             if attached { FreeConsole(); }
             if c == 0 { return None; }
@@ -103,12 +106,69 @@ mod sys {
         unsafe { EnumWindows(collect, &mut v as *mut _ as isize); }
         v
     }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+        fn ReadProcessMemory(h: isize, addr: usize, buf: *mut u8, len: usize, read: *mut usize) -> i32;
+    }
+    #[link(name = "ntdll")]
+    extern "system" { fn NtQueryInformationProcess(h: isize, class: u32, info: *mut usize, len: u32, ret: *mut u32) -> i32; }
+
+    unsafe fn read(h: isize, addr: usize, buf: *mut u8, len: usize) -> bool {
+        let mut n = 0usize;
+        ReadProcessMemory(h, addr, buf, len, &mut n) != 0 && n == len
+    }
+
+    /// Current directory of another (same-user, 64-bit) process, read from its PEB.
+    pub fn process_cwd(pid: u32) -> Option<String> {
+        unsafe {
+            let h = OpenProcess(0x400 | 0x10, 0, pid); // PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+            if h == 0 { return None; }
+            let out = (|| {
+                let mut pbi = [0usize; 6]; // PROCESS_BASIC_INFORMATION; [1] = PebBaseAddress
+                if NtQueryInformationProcess(h, 0, pbi.as_mut_ptr(), 48, std::ptr::null_mut()) != 0 { return None; }
+                let mut params = 0usize; // PEB.ProcessParameters at +0x20
+                if !read(h, pbi[1] + 0x20, &mut params as *mut usize as *mut u8, 8) { return None; }
+                let mut us = [0u8; 16]; // RTL_USER_PROCESS_PARAMETERS.CurrentDirectory.DosPath at +0x38
+                if !read(h, params + 0x38, us.as_mut_ptr(), 16) { return None; }
+                let len = u16::from_le_bytes([us[0], us[1]]) as usize;
+                let buf = usize::from_le_bytes(us[8..16].try_into().ok()?);
+                if len == 0 || len > 2048 { return None; }
+                let mut w = vec![0u16; len / 2];
+                if !read(h, buf, w.as_mut_ptr() as *mut u8, len) { return None; }
+                Some(String::from_utf16_lossy(&w))
+            })();
+            CloseHandle(h);
+            out
+        }
+    }
 }
 #[cfg(not(windows))]
 mod sys {
     pub fn processes() -> Vec<super::Proc> { vec![] }
     pub fn windows() -> Vec<(isize, u32)> { vec![] }
     pub fn console_owner() -> Option<(isize, u32)> { None }
+    pub fn console_owner_of(_: u32) -> Option<(isize, u32)> { None }
+    pub fn process_cwd(_: u32) -> Option<String> { None }
+}
+
+fn norm(p: &str) -> String { p.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase() }
+
+/// Click-time fallback for sessions whose window was never recorded (started before the widget):
+/// the one claude.exe whose working folder is `cwd`, then the window hosting it. Returns (window_pid, hwnd).
+/// shortcut: two sessions in the same folder are ambiguous and return None; match on more than cwd if that bites.
+pub fn find_window_for_cwd(cwd: &str) -> Option<(u32, isize)> {
+    let want = norm(cwd);
+    if want.is_empty() { return None; }
+    let procs = sys::processes();
+    let mut hits = procs.iter().filter(|p| p.name.eq_ignore_ascii_case("claude.exe"))
+        .filter(|p| sys::process_cwd(p.pid).is_some_and(|c| norm(&c) == want));
+    let p = hits.next()?;
+    if hits.next().is_some() { return None; }
+    if let Some((h, pid)) = sys::console_owner_of(p.pid) { return Some((pid, h)); }
+    let (_, wpid, h) = pick(&ancestry(&procs, p.pid), &sys::windows());
+    wpid.zip(h)
 }
 
 /// Ancestors of `start` (nearest first), max 12 hops, stopping at the shell/login processes.
@@ -191,5 +251,15 @@ mod tests {
         assert_eq!(pick(&chain, &wins), (Some(5), Some(3), Some(900)));
         let chain = [p(9, 8, "cmd.exe")];
         assert_eq!(pick(&chain, &[]), (Some(9), None, None), "falls back to direct parent, no window");
+    }
+}
+
+#[cfg(test)]
+mod live {
+    /// Manual check: CWD=<session folder> cargo test --lib live -- --ignored --nocapture
+    #[test] #[ignore]
+    fn finds_window_for_cwd() {
+        let cwd = std::env::var("CWD").unwrap_or_default();
+        println!("cwd={cwd} -> {:?}", super::find_window_for_cwd(&cwd));
     }
 }

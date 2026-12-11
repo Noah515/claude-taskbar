@@ -34,11 +34,14 @@ root.addEventListener('click', e => {
 
 // click -> focus; pointerdown only
 root.addEventListener('pointerdown', async e => {
-  const id = slotOf(e)?.dataset.id;
+  const id = e.button === 0 ? slotOf(e)?.dataset.id : undefined;
   if (!id) return;
   const r = await invoke<FocusResult>('focus_session', { sessionId: id });
   if (!r.ok) console.warn('focus_session failed:', r.reason);
 });
+
+// right-click anywhere on the strip opens Settings (the tray icon is often hidden in the overflow)
+document.addEventListener('contextmenu', e => { e.preventDefault(); void invoke('open_settings'); });
 
 // hover card: open after 200 ms on a slot, close 100 ms after the pointer leaves
 let showT: number | undefined, hideT: number | undefined;

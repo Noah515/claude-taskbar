@@ -30,9 +30,16 @@ fn get_snapshot(s: State<Shared>) -> Option<Snapshot> { s.last.lock().unwrap().c
 fn set_strip_width(app: tauri::AppHandle, width: u32) { window::set_width(&app, width) }
 #[tauri::command]
 fn focus_session(s: State<Shared>, session_id: String) -> focus::FocusResult {
-    let w = s.core.windows.lock().unwrap().get(&session_id).cloned();
+    let mut w = s.core.windows.lock().unwrap().get(&session_id).cloned();
+    // no recorded window (session predates the widget): find its claude.exe by working folder
+    if w.is_none() {
+        let cwd = s.last.lock().unwrap().as_ref().and_then(|snap| snap.sessions.iter().find(|x| x.id == session_id).map(|x| x.cwd.clone()));
+        w = cwd.and_then(|c| crate::hook_cli::find_window_for_cwd(&c)).map(|(pid, hwnd)| crate::model::WindowRef { pid, hwnd: hwnd as i64 });
+    }
     focus::focus_session(w)
 }
+#[tauri::command]
+fn open_settings(app: tauri::AppHandle) { window::open_settings(&app) }
 // async: creating a window from a sync command can deadlock on Windows
 #[tauri::command]
 async fn show_card(app: tauri::AppHandle, req: window::CardRequest) { window::show_card(&app, &req) }
@@ -101,7 +108,7 @@ fn uninstall_hooks(ctx: State<Arc<Ctx>>) -> HooksStatus { hooks_status_of(&chang
 pub fn run() {
     if !crate::win32::single_instance() { return; } // already running: exit quietly
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_snapshot, set_strip_width, focus_session, show_card, hide_card, get_card, card_ready, get_stats, get_settings, set_settings, hooks_status, install_hooks, uninstall_hooks])
+        .invoke_handler(tauri::generate_handler![get_snapshot, set_strip_width, focus_session, show_card, hide_card, get_card, card_ready, get_stats, get_settings, set_settings, hooks_status, install_hooks, uninstall_hooks, open_settings])
         .setup(|app| {
             let cfg = config::load();
             let env = Arc::new(Mutex::new(SnapshotEnv::default()));
