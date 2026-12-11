@@ -17,4 +17,5 @@ pub mod usage;
 pub mod stats;
 pub mod installer;
 pub mod config;
+pub mod winstore;
 pub(crate) mod win32;

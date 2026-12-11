@@ -1,7 +1,7 @@
-// Browser-only dev mode: ?mock[&states=needs-permission,typing,...][&theme=light][&budget=360][&usage=unavailable|stale][&subs=N][&long=1][&card=0]
+// Browser-only dev mode: ?mock[&states=needs-permission,typing,...][&theme=light][&budget=360][&usage=unavailable|stale][&subs=N][&long=1][&usage=93][&hooks=installed|outdated|not-installed|failed][&ctx=45,75,95][&hot=0][&card=0]
 import { mockIPC } from '@tauri-apps/api/mocks';
 import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
-import type { AgentState, Snapshot, Stats } from './contract';
+import type { AgentState, Settings, Snapshot, Stats } from './contract';
 
 const STATS: Stats = {
   dayStartMs: Date.now(), sessions: 7, messages: 63, tokens: { input: 210_000, output: 380_000, cacheRead: 2_900_000, cacheWrite: 310_000, total: 3_800_000 },
@@ -32,12 +32,22 @@ export async function installMock() {
   if (q.get('budget')) snap.budgetPx = +q.get('budget')!;
   if (q.get('pct')) snap.usage.fiveHour!.pct = +q.get('pct')!;
   if (q.get('soon')) snap.usage.fiveHourFullAtMs = Date.now() + +q.get('soon')! * 60_000;
+  const hot = q.get('usage');
+  if (hot && Number.isFinite(+hot)) { const p = +hot; snap.usage.fiveHour = { ...snap.usage.fiveHour!, pct: p, precise: p }; snap.usage.sevenDay = { ...snap.usage.sevenDay!, pct: Math.min(p, 60), precise: Math.min(p, 60) }; }
+  if (q.get('ctx')) q.get('ctx')!.split(',').forEach((v, i) => { if (snap.sessions[i]) snap.sessions[i].contextPct = +v; });
+  if (q.get('hot')) { const i = +q.get('hot')!; snap.sessions.forEach((s, j) => { s.burnHot = j === i; s.burnShare = j === i ? 0.62 : 0.2; }); }
   if (q.get('usage') === 'unavailable') { snap.usage.status = 'unavailable'; snap.usage.reason = 'network'; snap.usage.fiveHour = null; snap.usage.sevenDay = null; snap.usage.nextPollAtMs = Date.now() + 4 * 60_000; }
   if (q.get('usage') === 'stale') { snap.usage.status = 'stale'; snap.usage.fetchedAtMs = Date.now() - 12 * 60_000; }
   const card = q.get('card');
-  mockIPC(cmd => {
+  let settings: Settings = { soundsPermission: true, soundsDone: true, toastPermission: true, toastDone: false, toastUsage: true, usageWarnPct: 80, startWithWindows: true };
+  mockIPC((cmd, args) => {
     if (cmd === 'get_snapshot') return snap;
     if (cmd === 'get_stats') return STATS;
+    if (cmd === 'get_settings') return settings;
+    if (cmd === 'set_settings') { settings = { ...(args as { settings: Settings }).settings, usageWarnPct: Math.min(95, Math.max(50, (args as { settings: Settings }).settings.usageWarnPct)) }; return settings; }
+    if (cmd === 'hooks_status') return { state: q.get('hooks') ?? 'installed', text: q.get('hooks') === 'failed' ? 'Could not write settings.json' : '' };
+    if (cmd === 'install_hooks') return { state: 'installed', text: '' };
+    if (cmd === 'uninstall_hooks') return { state: 'not-installed', text: '' };
     if (cmd === 'get_card') return card === 'stats' ? { kind: 'stats', anchorX: 0, width: 300, height: 250 } : card == null ? null : { kind: 'agent', sessionId: snap.sessions[+card]?.id, anchorX: 0, width: 268, height: 200 };
     if (cmd === 'focus_session') return { ok: true, reason: null };
   }, { shouldMockEvents: true });

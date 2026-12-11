@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
 import type { Snapshot, Stats, UsageView } from './contract';
-import { fmtDuration, meter } from './usage';
+import { expectedPct, fmtDuration, meter } from './usage';
 import { cardHtml, subagentName, subagentNames } from './cardView';
 import { statsHtml } from './statsView';
 
@@ -28,6 +28,17 @@ describe('usage meter', () => {
     expect(far.soon).toBe('');
     expect(meter(at(now + 38 * 60_000), now).soon).toBe('38m');
     expect(meter(at(now - 1000), now).soon).toBe('');
+  });
+  it('pace marker: expected % is the elapsed share of the 5h window; tooltip says ahead/behind', () => {
+    const H = 3600_000;
+    const u = (pct: number, leftMs: number) => ({ ...snap.usage, fiveHour: { pct, precise: pct, resetsAtMs: now + leftMs } });
+    expect(expectedPct(now + 2.5 * H, now)).toBe(50);
+    expect(expectedPct(now + 6 * H, now)).toBeNull(); // not a 5h window
+    expect(expectedPct(null, now)).toBeNull();
+    expect(meter(u(58, 2.5 * H), now).tip).toContain('8% ahead of an even pace');
+    expect(meter(u(40, 2.5 * H), now).tip).toContain('10% behind an even pace');
+    expect(meter(u(51, 2.5 * H), now).tip).toContain('On an even pace');
+    expect(meter(u(51, 2.5 * H), now).expected).toBe(50);
   });
   it('unavailable shows the retry countdown, or last-updated when unknown', () => {
     const u: UsageView = { status: 'unavailable', reason: 'network', fiveHour: null, sevenDay: null, fetchedAtMs: now - 12 * 60_000, nextPollAtMs: now + 4 * 60_000, fiveHourFullAtMs: null };

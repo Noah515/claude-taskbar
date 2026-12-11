@@ -1,9 +1,10 @@
 // Pure layout: urgency order, stable slots, 5-slot cut, "+N", collapse order (c1..c4).
+import { ctxStage } from './heat';
 import type { AgentState, SessionView, Snapshot, SubagentView } from './contract';
 
 export const MAX_SLOTS = 5;
 export type MiniKind = 'asleep' | 'working' | 'thinking' | 'needs-permission' | 'done';
-export interface Slot { id: string; project: string; acc: number; state: AgentState; chip: boolean; amber: boolean; minis: MiniKind[]; miniCount: number; childDot: boolean; sweat: boolean; width: number }
+export interface Slot { id: string; project: string; acc: number; ctx: number; hot: boolean; state: AgentState; chip: boolean; amber: boolean; minis: MiniKind[]; miniCount: number; childDot: boolean; sweat: boolean; width: number }
 export interface Layout {
   slots: Slot[]; more: { count: number; needsYou: boolean } | null;
   foldMinis: boolean; hideReset: boolean; width: number; accs: Map<string, number>;
@@ -63,7 +64,7 @@ function baseWidth(s: { id: string; miniCount: number }, foldMinis: boolean) {
 /** Estimated hover card height in px (the window is sized from this; the card page is fixed-width). */
 export function cardHeight(s: SessionView): number {
   const subs = Math.min(s.subagents.length, 6);
-  return 24 + 18 + 24 + 38 + (subs ? 19 + 22 * subs : 0) + 24 + 2;
+  return 24 + 18 + 24 + 38 + (s.burnShare == null ? 0 : 20) + (subs ? 19 + 22 * subs : 0) + 24 + 2;
 }
 
 /** The strip owns accessory assignment and publishes it so the card window shows the same icon. */
@@ -78,13 +79,13 @@ export function buildLayout(snap: Snapshot, prev: string[] = [], prevAcc?: Map<s
   const sorted = order(snap.sessions, prev);
   const accs = assignAccessories(snap.sessions, prevAcc);
   const toSlot = (s: SessionView): Slot => ({
-    id: s.id, project: s.project, acc: accs.get(s.project) ?? 0, state: s.state, chip: s.state === 'needs-permission',
+    id: s.id, project: s.project, acc: accs.get(s.project) ?? 0, ctx: ctxStage(s.contextPct), hot: s.burnHot, state: s.state, chip: s.state === 'needs-permission',
     amber: s.state === 'needs-permission' || s.childNeedsYou,
     minis: s.subagents.slice(0, 4).map((a: SubagentView) => miniKind(a.state)), miniCount: s.subagents.length,
     childDot: s.childNeedsYou && s.state !== 'needs-permission',
     sweat: snap.sweat && ['typing', 'searching', 'running', 'thinking'].includes(s.state), width: 32,
   });
-  const empty: Slot = { id: '', project: '', acc: 0, state: 'asleep', chip: false, amber: false, minis: [], miniCount: 0, childDot: false, sweat: false, width: 32 };
+  const empty: Slot = { id: '', project: '', acc: 0, ctx: 0, hot: false, state: 'asleep', chip: false, amber: false, minis: [], miniCount: 0, childDot: false, sweat: false, width: 32 };
   const all = sorted.length ? sorted.map(toSlot) : [empty];
   // steps: 0 full, 1 fold minis, 2 also compact meter, 3+ fewer slots
   const lv = [[false, false], [true, false], [true, true]];

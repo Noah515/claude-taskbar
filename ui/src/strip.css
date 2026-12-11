@@ -12,8 +12,9 @@ html, body { background: transparent; overflow: hidden; user-select: none; curso
 .use .v { font: 600 15px/1 var(--font); font-variant-numeric: tabular-nums; }
 .use .r { grid-column: 1 / 3; color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
 .use .r.soon { color: var(--warn); font-weight: 600; }
-.bar { grid-column: 1 / 3; height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; }
-.bar b { display: block; height: 100%; background: var(--text); }
+.bar { grid-column: 1 / 3; height: 3px; border-radius: 2px; background: var(--track); position: relative; }
+.bar b { display: block; height: 100%; border-radius: 2px; background: var(--text); }
+.bar .tick { position: absolute; top: -2px; width: 1px; height: 7px; background: var(--text-2); }
 .bar.warn b { background: var(--warn); } .bar.crit b { background: var(--crit); }
 .v.warn { color: var(--warn); } .v.crit { color: var(--crit); }
 .use.na { display: block; color: var(--text-3); line-height: 1.35; min-width: 96px; }

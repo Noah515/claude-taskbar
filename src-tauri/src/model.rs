@@ -103,6 +103,11 @@ pub struct Pending {
     pub due_ms: Option<u64>,
 }
 
+/// Focus info remembered across widget restarts (winstore.rs).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedWindow { pub session_id: String, pub claude_pid: u32, pub claude_created_ms: u64, pub window_pid: u32, pub hwnd: i64 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowRef { pub pid: u32, pub hwnd: i64 }
 
@@ -124,6 +129,7 @@ pub struct Session {
     pub transcript_path: Option<String>, pub tool: Option<ToolView>,
     pub open_tools: Vec<OpenTool>, pub pending: Option<Pending>,
     pub subagents: Vec<Subagent>, pub done_at_ms: Option<u64>, pub error_at_ms: Option<u64>,
+    pub metrics: Option<SessionMetrics>,
     /// (subagent_type, description) from the parent's spawn calls, waiting for their SubagentStart (FIFO)
     pub spawn_queue: Vec<(String, String)>,
 }
@@ -163,14 +169,16 @@ impl Default for UsageView {
 }
 
 pub struct State {
-    pub sessions: Vec<Session>, pub usage: UsageView, pub sweat: bool, pub sounds: bool,
+    pub sessions: Vec<Session>, pub usage: UsageView, pub sweat: bool, pub prefs: Prefs,
+    /// loaded from windows.json, waiting for their session to send an event
+    pub saved: Vec<SavedWindow>,
     /// (session_id, ended_at_ms): late events for these are ignored for a minute
     pub ended: Vec<(String, u64)>,
     /// the 5-hour window being watched: (resets_at_ms, already warned at 80%)
     pub usage_alert: Option<(Option<u64>, bool)>,
 }
 impl Default for State {
-    fn default() -> Self { State { sessions: vec![], usage: UsageView::default(), sweat: false, sounds: true, ended: vec![], usage_alert: None } }
+    fn default() -> Self { State { sessions: vec![], usage: UsageView::default(), sweat: false, prefs: Prefs::default(), saved: vec![], ended: vec![], usage_alert: None } }
 }
 
 #[derive(Default, Clone, Debug)]
@@ -178,11 +186,29 @@ pub struct SessionFacts {
     pub pid_alive: Option<bool>, pub transcript_mtime_ms: Option<u64>,
     /// timestamp of the newest "[Request interrupted by user...]" row in the transcript tail (only probed while amber)
     pub interrupted_at_ms: Option<u64>,
+    /// transcript-derived numbers (refreshed at most every 30 s)
+    pub metrics: Option<SessionMetrics>,
 }
+
+/// Per-session numbers read from the transcripts (stats.rs).
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SessionMetrics { pub context_pct: Option<u8>, pub cache_hit_pct: Option<u8>, pub burn_tokens: u64 }
 #[derive(Default, Clone, Debug)]
 pub struct Facts { pub sessions: HashMap<String, SessionFacts> }
 
-pub enum Input { Hook(Hook), Tick(Facts), UsageChanged(UsageView), Sounds(bool), Refresh /* env changed: re-emit */ }
+pub enum Input { Hook(Hook), Tick(Facts), UsageChanged(UsageView), Prefs(Prefs), Sounds(bool) /* legacy: both sound flags; the tray/app callers move to Prefs */, Refresh /* env changed: re-emit */ }
+
+/// Settings the core needs (the rest of Settings lives in config.json and the shell).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Prefs {
+    pub sounds_permission: bool, pub sounds_done: bool,
+    pub toast_permission: bool, pub toast_done: bool, pub toast_usage: bool,
+    /// five-hour warning threshold, 50..=95
+    pub usage_warn_pct: u8,
+}
+impl Default for Prefs {
+    fn default() -> Self { Prefs { sounds_permission: true, sounds_done: true, toast_permission: true, toast_done: true, toast_usage: true, usage_warn_pct: 80 } }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NotifyKind { Permission, NeedsInput, Done, UsageWarn, UsageReset }
@@ -192,7 +218,8 @@ pub struct Notify {
     pub kind: NotifyKind, pub session_id: String, pub title: String, pub body: String, pub turn_ms: u64,
     /// true when raised by a subagent (Done is never raised for those).
     pub subagent: bool,
-    /// the Sounds setting at the time of the event
+    /// final decisions from the Prefs at the time of the event (the reducer drops the effect when both are false)
+    pub toast: bool,
     pub sounds: bool,
     /// the session's window, for the foreground check
     pub hwnd: Option<i64>,
@@ -235,6 +262,9 @@ pub struct SessionView {
     pub tool: Option<ToolView>, pub pending: Option<PendingView>,
     pub started_at_ms: u64, pub turn_started_at_ms: Option<u64>, pub last_event_at_ms: u64,
     pub adopted: bool, pub can_focus: bool, pub context_pct: Option<u8>,
+    /// share (0..1) of all live sessions' tokens over the last 60 min; None when there are none
+    pub burn_share: Option<f64>, pub burn_hot: bool,
+    pub cache_hit_pct: Option<u8>,
     pub subagents: Vec<SubagentView>,
 }
 

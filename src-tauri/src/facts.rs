@@ -44,6 +44,8 @@ pub fn probes(state: &State) -> Vec<Probe> {
 
 pub fn gather(probes: &[Probe]) -> Facts {
     let mut f = Facts::default();
+    let ids: Vec<String> = probes.iter().map(|p| p.id.clone()).collect();
+    let mut metrics = if probes.is_empty() { Default::default() } else { crate::stats::live_metrics(&ids) };
     for s in probes {
         let pid_alive = s.pid.map(|pid| match (process_created_ms(pid), s.created_ms) {
             (None, _) => false,
@@ -55,7 +57,7 @@ pub fn gather(probes: &[Probe]) -> Facts {
             .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())
             .and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
         let interrupted_at_ms = if s.watch_interrupt { s.transcript.as_deref().and_then(|p| interrupted_at(std::path::Path::new(p))) } else { None };
-        f.sessions.insert(s.id.clone(), SessionFacts { pid_alive, transcript_mtime_ms, interrupted_at_ms });
+        f.sessions.insert(s.id.clone(), SessionFacts { pid_alive, transcript_mtime_ms, interrupted_at_ms, metrics: metrics.remove(&s.id) });
     }
     f
 }

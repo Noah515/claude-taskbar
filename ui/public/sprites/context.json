@@ -1,0 +1,20 @@
+{
+ "stages": {
+  "1": "40-69%",
+  "2": "70-89%",
+  "3": ">=90% (adds a sweat drop: about to compact)",
+  "0": "below 40%: no overlay"
+ },
+ "main": "ctx/pack<stage>-<state>.png (24x24, same frames/fps as the base state; draw above the base sprite, below the accessory)",
+ "mini": "ctx/pack<stage>-mini-<state>.png (14x14)",
+ "flame": {
+  "file": "flame.png",
+  "frame": [
+   8,
+   9
+  ],
+  "frames": 3,
+  "fps": 4,
+  "anchor": "left: -6px; bottom: 0 of the 24 px sprite box (sits in the 10 px group gap), shown for the burnHot session only"
+ }
+}

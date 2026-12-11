@@ -85,7 +85,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         d.join("settings.json")
     }
-    fn cfg(token: &str) -> Config { Config { port: 47800, token: token.into(), sounds: true, first_run_done: false } }
+    fn cfg(token: &str) -> Config { Config { token: token.into(), ..Config::default() } }
     const T1: &str = "11111111111111111111111111111111";
     const T2: &str = "22222222222222222222222222222222";
 

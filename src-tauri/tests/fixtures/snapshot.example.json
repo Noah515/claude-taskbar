@@ -6,7 +6,7 @@
       "tool": { "name": "Bash", "target": "npm test" },
       "pending": { "toolName": "Bash", "target": "npm test" },
       "startedAtMs": 1796800000000, "turnStartedAtMs": 1796800060000, "lastEventAtMs": 1796800120000,
-      "adopted": false, "canFocus": true, "contextPct": null,
+      "adopted": false, "canFocus": true, "contextPct": null, "burnShare": null, "burnHot": false, "cacheHitPct": null,
       "subagents": [ { "id": "a-9", "type": "Explore", "state": "searching", "tool": { "name": "Grep", "target": "usage" }, "startedAtMs": 1796800100000, "label": "Find usage of the poller" } ] }
   ],
   "usage": { "status": "ok", "reason": null,

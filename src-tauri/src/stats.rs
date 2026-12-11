@@ -1,6 +1,7 @@
 //! Daily stats from local transcripts (~/.claude/projects/**/*.jsonl): sessions, tokens, estimated cost,
 //! the last 7 days of tokens, streak, plus a running total per session. Incremental and deduplicated by message.
 use serde::{Deserialize, Serialize};
+use crate::model::SessionMetrics;
 use serde_json::Value;
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -52,7 +53,7 @@ fn price_for(model: &str) -> Option<Price> {
 }
 
 // ---- scan ----
-struct Msg { day: i64, session: String, model: String, t: [u64; 5] } // input, output, cache_read, write 5m, write 1h
+struct Msg { day: i64, ts: u64, side: bool, session: String, model: String, t: [u64; 5] } // input, output, cache_read, write 5m, write 1h
 
 #[derive(Default)]
 pub struct ScanCache { files: HashMap<PathBuf, (u64, u64)>, msgs: HashMap<u64, Msg> }
@@ -77,7 +78,7 @@ impl ScanCache {
         }
         let Some(ms) = v["timestamp"].as_str().and_then(crate::usage::parse_rfc3339_ms) else { return };
         let local = ms as i64 + tz_min as i64 * 60_000;
-        self.msgs.insert(key, Msg { day: local.div_euclid(DAY_MS),
+        self.msgs.insert(key, Msg { day: local.div_euclid(DAY_MS), ts: ms, side: v["isSidechain"].as_bool().unwrap_or(false),
             session: v["sessionId"].as_str().unwrap_or("").to_owned(), model: m["model"].as_str().unwrap_or("").to_owned(), t });
     }
 
@@ -182,6 +183,53 @@ fn shared() -> &'static Mutex<Shared> {
     S.get_or_init(|| Mutex::new(Shared { stats: None, at: None, busy: false }))
 }
 
+fn cache() -> &'static Mutex<ScanCache> {
+    static CACHE: OnceLock<Mutex<ScanCache>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+const WINDOW_200K: u64 = 200_000;
+const WINDOW_1M: u64 = 1_000_000;
+const BURN_SPAN_MS: u64 = 60 * 60_000;
+const CACHE_MSGS: usize = 20;
+
+/// Per-session numbers for the given live sessions from the shared scan: context fill, cache hit ratio over the
+/// last 20 messages, and tokens burnt in the last 60 minutes (subagent rows count toward burn only).
+pub fn session_metrics(cache: &ScanCache, ids: &[String], now_ms: u64) -> HashMap<String, SessionMetrics> {
+    let mut by: HashMap<&str, Vec<&Msg>> = HashMap::new();
+    for m in cache.msgs.values() {
+        if ids.iter().any(|i| *i == m.session) { by.entry(m.session.as_str()).or_default().push(m); }
+    }
+    let ctx = |m: &Msg| m.t[0] + m.t[2] + m.t[3] + m.t[4];
+    let mut out = HashMap::new();
+    for (id, msgs) in by {
+        let burn_tokens = msgs.iter().filter(|m| now_ms.saturating_sub(m.ts) <= BURN_SPAN_MS).map(|m| m.t.iter().sum::<u64>()).sum();
+        let mut main: Vec<&Msg> = msgs.into_iter().filter(|m| !m.side).collect();
+        main.sort_by_key(|m| m.ts);
+        // shortcut: the transcript's model id does not say [1m], so a session seen above 200k is taken to have the 1M window
+        let window = if main.iter().any(|m| ctx(m) > WINDOW_200K) { WINDOW_1M } else { WINDOW_200K };
+        let context_pct = main.last().map(|m| (ctx(m) * 100 / window).min(100) as u8);
+        let recent = &main[main.len().saturating_sub(CACHE_MSGS)..];
+        let (read, all): (u64, u64) = recent.iter().fold((0, 0), |(r, a), m| (r + m.t[2], a + ctx(m)));
+        let cache_hit_pct = (!recent.is_empty()).then(|| if all == 0 { 0 } else { ((read * 100 + all / 2) / all) as u8 });
+        out.insert(id.to_owned(), SessionMetrics { context_pct, cache_hit_pct, burn_tokens });
+    }
+    out
+}
+
+/// Incremental refresh (at most every 30 s) plus metrics for the live sessions. Runs on the facts thread.
+pub fn live_metrics(ids: &[String]) -> HashMap<String, SessionMetrics> {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut cache = cache().lock().unwrap();
+    let mut last = LAST.lock().unwrap();
+    if (*last).is_none_or(|t| t.elapsed() >= REFRESH_AFTER) {
+        cache.scan(&projects_root(), local_offset_min());
+        *last = Some(Instant::now());
+    }
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64;
+    session_metrics(&cache, ids, now)
+}
+
 fn refresh_async() {
     {
         let mut g = shared().lock().unwrap();
@@ -189,9 +237,8 @@ fn refresh_async() {
         g.busy = true;
     }
     std::thread::spawn(|| {
-        static CACHE: OnceLock<Mutex<ScanCache>> = OnceLock::new();
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as u64;
-        let s = compute(&projects_root(), now, local_offset_min(), &mut CACHE.get_or_init(Default::default).lock().unwrap());
+        let s = compute(&projects_root(), now, local_offset_min(), &mut cache().lock().unwrap());
         *shared().lock().unwrap() = Shared { stats: Some(s), at: Some(Instant::now()), busy: false };
     });
 }
@@ -325,6 +372,57 @@ mod tests {
         assert_eq!(s.daily[5], 0, "Dec 9 bar is empty");
         assert_eq!(s.streak_days, 1, "so Dec 9 must not extend the streak");
     }
+    fn metrics_fixture(name: &str, body: String) -> (ScanCache, PathBuf) {
+        let d = dir(name);
+        std::fs::write(d.join("proj/m.jsonl"), body).unwrap();
+        let mut c = ScanCache::default();
+        c.scan(&d, 0);
+        (c, d)
+    }
+    fn mrow(id: &str, session: &str, side: bool, ts: &str, usage: &str) -> String {
+        row(id, id, session, ts, "claude-opus-5-5", usage).replacen("{\"type\":\"assistant\"", &format!("{{\"isSidechain\":{side},\"type\":\"assistant\""), 1)
+    }
+    fn tok(i: u64, o: u64, r: u64, w: u64) -> String { format!(r#"{{"input_tokens":{i},"output_tokens":{o},"cache_read_input_tokens":{r},"cache_creation_input_tokens":{w}}}"#) }
+
+    #[test]
+    fn context_pct_uses_the_latest_message_and_upgrades_to_a_1m_window_above_200k() {
+        let mut b = mrow("a", "s1", false, "2026-12-10T10:00:00Z", &tok(10, 5, 90_000, 10_000));
+        let ids = ["s1".to_string()];
+        let (c, _) = metrics_fixture("ctx1", b.clone());
+        assert_eq!(session_metrics(&c, &ids, NOW)["s1"].context_pct, Some(50), "100k of 200k");
+        // a sidechain (subagent) message later on does not change the main context
+        b += &mrow("b", "s1", true, "2026-12-10T10:05:00Z", &tok(1, 1, 150_000, 0));
+        let (c, _) = metrics_fixture("ctx2", b.clone());
+        assert_eq!(session_metrics(&c, &ids, NOW)["s1"].context_pct, Some(50));
+        // above 200k the window is taken to be 1M, and stays so when the context later shrinks
+        b += &mrow("c", "s1", false, "2026-12-10T10:10:00Z", &tok(0, 1, 250_000, 0));
+        let (c, _) = metrics_fixture("ctx3", b.clone());
+        assert_eq!(session_metrics(&c, &ids, NOW)["s1"].context_pct, Some(25));
+        b += &mrow("d", "s1", false, "2026-12-10T10:20:00Z", &tok(0, 1, 100_000, 0));
+        let (c, _) = metrics_fixture("ctx4", b);
+        assert_eq!(session_metrics(&c, &ids, NOW)["s1"].context_pct, Some(10));
+        assert!(session_metrics(&c, &["other".to_string()], NOW).is_empty());
+    }
+
+    #[test]
+    fn cache_hit_pct_covers_only_the_last_20_messages() {
+        let mut b = String::new();
+        // 5 old messages with no cache reads, then 20 with 3/4 of the input read from cache
+        for i in 0..5 { b += &mrow(&format!("o{i}"), "s1", false, &format!("2026-12-10T08:0{i}:00Z"), &tok(1_000, 1, 0, 0)); }
+        for i in 0..20 { b += &mrow(&format!("n{i}"), "s1", false, &format!("2026-12-10T09:{i:02}:00Z"), &tok(100, 1, 300, 0)); }
+        let (c, _) = metrics_fixture("cache", b);
+        assert_eq!(session_metrics(&c, &["s1".to_string()], NOW)["s1"].cache_hit_pct, Some(75));
+    }
+
+    #[test]
+    fn burn_tokens_cover_the_last_hour_including_subagent_rows() {
+        let mut b = mrow("x", "s1", false, "2026-12-10T10:30:00Z", &tok(100, 100, 0, 0)); // 90 min before NOW: out
+        b += &mrow("y", "s1", false, "2026-12-10T11:30:00Z", &tok(10, 20, 30, 40));
+        b += &mrow("z", "s1", true, "2026-12-10T11:45:00Z", &tok(1, 2, 3, 4));
+        let (c, _) = metrics_fixture("burn", b);
+        assert_eq!(session_metrics(&c, &["s1".to_string()], NOW)["s1"].burn_tokens, 110);
+    }
+
     #[test]
     fn price_matching_prefers_the_longest_key() {
         assert_eq!(price_for("claude-opus-4-1-20250805").unwrap().input, 15.0);

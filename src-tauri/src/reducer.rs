@@ -117,12 +117,22 @@ fn agent_event(h: &Hook, slot: Slot, open: &mut Vec<OpenTool>, now: u64) -> Opti
     }
 }
 
+/// An adopted session (the widget restarted under it) gets its saved window back, but only while the saved
+/// process is still the same one: a reused pid must not hand out someone else's window.
+fn restore_window(saved: &mut Vec<SavedWindow>, s: &mut Session) {
+    let Some(i) = saved.iter().position(|w| w.session_id == s.id) else { return };
+    let w = saved.remove(i);
+    if !crate::winstore::still_valid(&w) { return; }
+    s.pid = Some(w.claude_pid); s.created_ms = Some(w.claude_created_ms);
+    s.window = Some(WindowRef { pid: w.window_pid, hwnd: w.hwnd });
+}
+
 fn new_session(h: &Hook, now: u64, adopted: bool) -> Session {
     let cwd = h.cwd.clone().unwrap_or_default();
     Session { id: h.session_id.clone(), project: project_of(&cwd), cwd, own: Asleep, pid: None,
         created_ms: None, window: None, adopted, started_ms: now, turn_started_ms: None,
         last_event_ms: now, transcript_path: None, tool: None, open_tools: vec![], pending: None,
-        subagents: vec![], done_at_ms: None, error_at_ms: None, spawn_queue: vec![] }
+        subagents: vec![], done_at_ms: None, error_at_ms: None, metrics: None, spawn_queue: vec![] }
 }
 
 fn notify_for(s: &Session, kind: NotifyKind, sub_idx: Option<usize>, sounds: bool) -> Notify {
@@ -137,7 +147,7 @@ fn notify_for(s: &Session, kind: NotifyKind, sub_idx: Option<usize>, sounds: boo
         _ => String::new(),
     };
     Notify { kind, session_id: s.id.clone(), title: format!("{} needs you", s.project), body,
-        turn_ms: 0, subagent: sub_idx.is_some(), sounds, hwnd: s.window.map(|w| w.hwnd) }
+        turn_ms: 0, subagent: sub_idx.is_some(), toast: true, sounds, hwnd: s.window.map(|w| w.hwnd) }
 }
 
 /// A session we never saw start is only adopted by events that show it is alive and mid-work.
@@ -156,6 +166,7 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
         let n = st.sessions.len();
         st.sessions.retain(|s| s.id != h.session_id);
         st.ended.push((h.session_id.clone(), now));
+        st.saved.retain(|w| w.session_id != h.session_id);
         return if st.sessions.len() != n { vec![Effect::Changed] } else { vec![] };
     }
     if h.event == H::SessionStart {
@@ -163,13 +174,14 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
     } else if st.ended.iter().any(|(id, _)| *id == h.session_id) {
         return vec![]; // late event from a session that already ended
     }
-    let sounds = st.sounds;
+    let sounds = true; // final value is applied by gate() in reduce()
     let idx = match st.sessions.iter().position(|s| s.id == h.session_id) {
         Some(i) => i,
         None if h.event != H::SessionStart && !adopts(&h) => return vec![],
         None => { st.sessions.push(new_session(&h, now, h.event != H::SessionStart)); st.sessions.len() - 1 }
     };
     let s = &mut st.sessions[idx];
+    if s.adopted && s.window.is_none() && h.event != H::SessionStart { restore_window(&mut st.saved, s); }
     s.last_event_ms = now;
     if let Some(c) = h.cwd.as_ref().filter(|c| !c.is_empty()) { s.cwd = c.clone(); s.project = project_of(c); }
     if h.transcript_path.is_some() { s.transcript_path = h.transcript_path.clone(); }
@@ -215,7 +227,7 @@ fn hook(st: &mut State, h: Hook, now: u64) -> Vec<Effect> {
                 let turn_ms = now.saturating_sub(s.turn_started_ms.unwrap_or(now));
                 fx.push(Effect::Notify(Notify { kind: NotifyKind::Done, session_id: s.id.clone(),
                     title: format!("{} finished", s.project), body: format!("Took {}", fmt_dur(turn_ms)),
-                    turn_ms, subagent: false, sounds, hwnd: s.window.map(|w| w.hwnd) }));
+                    turn_ms, subagent: false, toast: true, sounds, hwnd: s.window.map(|w| w.hwnd) }));
             }
         }
         H::StopFailure => { s.own = Error; s.error_at_ms = Some(now); }
@@ -256,6 +268,9 @@ fn tick(st: &mut State, f: Facts, now: u64) -> Vec<Effect> {
     let mut changed = st.sessions.len() != n0;
     for s in &mut st.sessions {
         let mtime = f.sessions.get(&s.id).and_then(|x| x.transcript_mtime_ms).unwrap_or(0);
+        if let Some(m) = f.sessions.get(&s.id).and_then(|x| x.metrics) {
+            if s.metrics != Some(m) { s.metrics = Some(m); changed = true; }
+        }
         if matches!(s.own, Done | Error)
             && now.saturating_sub(s.done_at_ms.or(s.error_at_ms).unwrap_or(now)) > DONE_HOLD_MS {
             s.own = Asleep; s.done_at_ms = None; s.error_at_ms = None; changed = true;
@@ -294,14 +309,14 @@ fn fmt_mins(ms: u64) -> String {
 fn usage_alerts(st: &mut State, u: &UsageView, now: u64, fx: &mut Vec<Effect>) {
     let Some(w) = u.five_hour else { return };
     let mk = |kind, title: &str, body: String| Effect::Notify(Notify { kind, session_id: String::new(), title: title.into(), body,
-        turn_ms: 0, subagent: false, sounds: st.sounds, hwnd: None });
+        turn_ms: 0, subagent: false, toast: true, sounds: true, hwnd: None });
     let (mut window, mut warned) = st.usage_alert.unwrap_or((w.resets_at_ms, false));
     let new_window = match (window, w.resets_at_ms) { (Some(a), Some(b)) => a.abs_diff(b) > 10 * 60_000, (a, b) => a != b };
     if new_window {
         if warned { fx.push(mk(NotifyKind::UsageReset, "5-hour limit reset", "Your usage window is fresh again".into())); }
         (window, warned) = (w.resets_at_ms, false);
     }
-    if !warned && w.precise >= 80.0 {
+    if !warned && w.precise >= st.prefs.usage_warn_pct.clamp(50, 95) as f64 {
         warned = true;
         let tail = match (u.five_hour_full_at_ms, w.resets_at_ms) {
             (Some(t), _) => format!("At this pace it fills in {}", fmt_mins(t.saturating_sub(now))),
@@ -321,7 +336,7 @@ pub fn next_deadline(st: &State) -> Option<u64> {
 
 /// Hidden permission requests still unresolved after the grace period turn amber and notify, once.
 fn promote(st: &mut State, now: u64, fx: &mut Vec<Effect>) {
-    let sounds = st.sounds;
+    let sounds = true;
     for s in &mut st.sessions {
         let due = |p: &Option<Pending>| p.as_ref().is_some_and(|p| p.due_ms.is_some_and(|d| d <= now));
         if due(&s.pending) {
@@ -344,7 +359,23 @@ fn promote(st: &mut State, now: u64, fx: &mut Vec<Effect>) {
 pub fn reduce(state: &mut State, input: Input, now_ms: u64) -> Vec<Effect> {
     let mut fx = reduce_input(state, input, now_ms);
     promote(state, now_ms, &mut fx);
-    fx
+    gate(&state.prefs, fx)
+}
+
+/// Applies the Prefs to every notification: final `toast` and `sounds`, dropped when neither is wanted.
+fn gate(p: &Prefs, fx: Vec<Effect>) -> Vec<Effect> {
+    fx.into_iter().filter_map(|e| match e {
+        Effect::Notify(mut n) => {
+            let (toast, sounds) = match n.kind {
+                NotifyKind::Permission | NotifyKind::NeedsInput => (p.toast_permission, p.sounds_permission),
+                NotifyKind::Done => (p.toast_done, p.sounds_done),
+                NotifyKind::UsageWarn => (p.toast_usage, p.sounds_permission),
+                NotifyKind::UsageReset => (p.toast_usage, p.sounds_done),
+            };
+            (toast || sounds).then(|| { n.toast = toast; n.sounds = sounds; Effect::Notify(n) })
+        }
+        e => Some(e),
+    }).collect()
 }
 
 fn reduce_input(state: &mut State, input: Input, now_ms: u64) -> Vec<Effect> {
@@ -360,7 +391,8 @@ fn reduce_input(state: &mut State, input: Input, now_ms: u64) -> Vec<Effect> {
             state.usage = u;
             fx
         }
-        Input::Sounds(b) => { state.sounds = b; vec![Effect::Changed] }
+        Input::Prefs(p) => { state.prefs = Prefs { usage_warn_pct: p.usage_warn_pct.clamp(50, 95), ..p }; vec![Effect::Changed] }
+        Input::Sounds(b) => { state.prefs.sounds_permission = b; state.prefs.sounds_done = b; vec![Effect::Changed] }
         Input::Refresh => vec![Effect::Changed],
     }
 }
@@ -384,16 +416,32 @@ fn session_view(s: &Session) -> SessionView {
         tool: s.tool.clone(),
         pending: pend.map(|p| PendingView { tool_name: p.tool_name.clone(), target: target(&p.input) }),
         started_at_ms: s.started_ms, turn_started_at_ms: s.turn_started_ms, last_event_at_ms: s.last_event_ms,
-        adopted: s.adopted, can_focus: s.window.is_some(), context_pct: None,
+        adopted: s.adopted, can_focus: s.window.is_some(), context_pct: s.metrics.and_then(|m| m.context_pct),
+        burn_share: None, burn_hot: false, cache_hit_pct: s.metrics.and_then(|m| m.cache_hit_pct),
         subagents: s.subagents.iter().map(|a| SubagentView { id: a.id.clone(), kind: a.agent_type.clone(),
             state: a.state, tool: a.tool.clone(), started_at_ms: a.started_ms, label: a.label.clone() }).collect(),
     }
 }
 
+/// burnShare for every session, burnHot for the single top one (share >= 0.5 with at least two sessions burning).
+fn apply_burn(views: &mut [SessionView], sessions: &[Session]) {
+    let tokens: Vec<u64> = sessions.iter().map(|s| s.metrics.map_or(0, |m| m.burn_tokens)).collect();
+    let total: u64 = tokens.iter().sum();
+    if total == 0 { return; }
+    for (v, t) in views.iter_mut().zip(&tokens) { v.burn_share = Some(*t as f64 / total as f64); }
+    let top = tokens.iter().copied().max().unwrap_or(0);
+    let active = tokens.iter().filter(|t| **t > 0).count();
+    if active >= 2 && top as f64 / total as f64 >= 0.5 && tokens.iter().filter(|t| **t == top).count() == 1 {
+        if let Some(i) = tokens.iter().position(|t| *t == top) { views[i].burn_hot = true; }
+    }
+}
+
 /// `seq` is stamped by the core loop.
 pub fn snapshot(state: &State, _now_ms: u64, env: &SnapshotEnv) -> Snapshot {
-    Snapshot { v: 1, seq: 0, sessions: state.sessions.iter().map(session_view).collect(),
-        usage: state.usage.clone(), sweat: state.sweat, sounds: state.sounds, theme: env.theme,
+    let mut sessions: Vec<SessionView> = state.sessions.iter().map(session_view).collect();
+    apply_burn(&mut sessions, &state.sessions);
+    Snapshot { v: 1, seq: 0, sessions,
+        usage: state.usage.clone(), sweat: state.sweat, sounds: state.prefs.sounds_permission || state.prefs.sounds_done, theme: env.theme,
         visible: env.visible, budget_px: env.budget_px, dpr: env.dpr }
 }
 
@@ -858,10 +906,102 @@ mod tests {
         v.five_hour_full_at_ms = Some(25 * 60_000);
         assert_eq!(notifies(&reduce(&mut st, Input::UsageChanged(v), 0))[0].body, "At this pace it fills in 25 min");
     }
+    #[test] fn prefs_gate_toast_and_sound_per_kind_and_drop_silent_effects() {
+        let kinds = |st: &mut State| {
+            let mut out = vec![];
+            out.push(notifies(&perm(st, "Bash", json!({"command":"a"}), 1_000).into_iter().chain(reduce(st, Input::Refresh, 9_000)).collect::<Vec<_>>()).into_iter().map(|n| (n.toast, n.sounds)).collect::<Vec<_>>());
+            out
+        };
+        let mut st = started();
+        assert_eq!(kinds(&mut st), [[(true, true)]]);
+        let mut st = started();
+        reduce(&mut st, Input::Prefs(Prefs { toast_permission: false, ..Prefs::default() }), 0);
+        assert_eq!(kinds(&mut st), [[(false, true)]], "chime only");
+        let mut st = started();
+        reduce(&mut st, Input::Prefs(Prefs { toast_permission: false, sounds_permission: false, ..Prefs::default() }), 0);
+        assert_eq!(kinds(&mut st), [Vec::<(bool, bool)>::new()], "both off: dropped");
+        // Done follows its own pair
+        let mut st = started();
+        reduce(&mut st, Input::Prefs(Prefs { sounds_done: false, toast_permission: false, ..Prefs::default() }), 0);
+        plain(&mut st, "UserPromptSubmit", 100);
+        let n = notifies(&plain(&mut st, "Stop", 20_000)).into_iter().map(|n| (n.toast, n.sounds)).collect::<Vec<_>>();
+        assert_eq!(n, [(true, false)]);
+        // usage: toast flag, with the chime following the permission/done sound flags
+        let mut st = State { prefs: Prefs { toast_usage: false, ..Prefs::default() }, ..State::default() };
+        let v = UsageView { five_hour: Some(UsageWindow { pct: 85, precise: 85.0, resets_at_ms: Some(3_600_000) }), ..usage(85.0, Some(1)) };
+        let fx = reduce(&mut st, Input::UsageChanged(v), 1);
+        assert_eq!(notifies(&fx).iter().map(|n| (n.kind, n.toast, n.sounds)).collect::<Vec<_>>(), [(NotifyKind::UsageWarn, false, true)]);
+        assert_eq!(snapshot(&st, 1, &SnapshotEnv::default()).sounds, true);
+        reduce(&mut st, Input::Prefs(Prefs { sounds_permission: false, sounds_done: false, ..Prefs::default() }), 2);
+        assert!(!snapshot(&st, 2, &SnapshotEnv::default()).sounds);
+    }
+    #[test] fn usage_warning_threshold_is_configurable_and_clamped() {
+        let mut st = State::default();
+        reduce(&mut st, Input::Prefs(Prefs { usage_warn_pct: 60, ..Prefs::default() }), 0);
+        let mk = |p: f64| UsageView { five_hour: Some(UsageWindow { pct: p as u8, precise: p, resets_at_ms: Some(3_600_000) }), ..usage(p, Some(1)) };
+        assert!(notifies(&reduce(&mut st, Input::UsageChanged(mk(59.0)), 1)).is_empty());
+        let fx = reduce(&mut st, Input::UsageChanged(mk(61.0)), 2);
+        assert_eq!(notifies(&fx)[0].title, "5-hour limit at 61%");
+        reduce(&mut st, Input::Prefs(Prefs { usage_warn_pct: 10, ..Prefs::default() }), 3);
+        assert_eq!(st.prefs.usage_warn_pct, 50, "clamped");
+    }
+    #[test] fn burn_share_and_the_single_hot_session() {
+        let mut st = State::default();
+        for id in ["a", "b", "c"] {
+            ev(&mut st, json!({"hook_event_name":"SessionStart","session_id":id,"cwd":"C:/p/x"}), 0);
+        }
+        let set = |st: &mut State, t: [u64; 3]| for (s, n) in st.sessions.iter_mut().zip(t) { s.metrics = Some(SessionMetrics { burn_tokens: n, ..Default::default() }); };
+        let view = |st: &State| snapshot(st, 0, &SnapshotEnv::default()).sessions.iter().map(|s| (s.burn_share.map(|x| (x * 100.0).round() as u32), s.burn_hot)).collect::<Vec<_>>();
+        assert_eq!(view(&st), [(None, false); 3], "no metrics: null, no flame");
+        set(&mut st, [0, 0, 0]);
+        assert_eq!(view(&st), [(None, false); 3], "total 0: null");
+        set(&mut st, [600, 300, 100]);
+        assert_eq!(view(&st), [(Some(60), true), (Some(30), false), (Some(10), false)]);
+        set(&mut st, [500, 300, 200]);
+        assert_eq!(view(&st)[0], (Some(50), true), "exactly 0.5 counts");
+        set(&mut st, [400, 350, 250]);
+        assert!(view(&st).iter().all(|v| !v.1), "top below half: no flame");
+        set(&mut st, [900, 0, 0]);
+        assert_eq!(view(&st), [(Some(100), false), (Some(0), false), (Some(0), false)], "one active session alone is not hot");
+        set(&mut st, [500, 500, 0]);
+        assert!(view(&st).iter().all(|v| !v.1), "a tie has no single top");
+    }
+    #[test] fn tick_stores_transcript_metrics_and_reports_the_change_once() {
+        let mut st = started();
+        let m = SessionMetrics { context_pct: Some(42), cache_hit_pct: Some(90), burn_tokens: 5 };
+        let mut f = Facts::default();
+        f.sessions.insert("s1".into(), SessionFacts { metrics: Some(m), ..Default::default() });
+        assert!(!reduce(&mut st, Input::Tick(f.clone()), 1_000).is_empty());
+        assert!(reduce(&mut st, Input::Tick(f), 2_000).is_empty());
+        let v = &snapshot(&st, 0, &SnapshotEnv::default()).sessions[0];
+        assert_eq!((v.context_pct, v.cache_hit_pct), (Some(42), Some(90)));
+    }
+    #[test] fn adopted_session_gets_its_saved_window_back_only_for_the_same_process() {
+        let me = std::process::id();
+        let created = crate::facts::process_created_ms(me).expect("own creation time");
+        let saved = |c: u64| SavedWindow { session_id: "s1".into(), claude_pid: me, claude_created_ms: c, window_pid: 77, hwnd: 555 };
+        let post = json!({"hook_event_name":"PostToolUse","session_id":"s1","tool_name":"Read","cwd":"C:/p/x"});
+        // same process: restored
+        let mut st = State { saved: vec![saved(created)], ..State::default() };
+        ev(&mut st, post.clone(), 1);
+        let s = sess(&st, "s1");
+        assert_eq!((s.pid, s.created_ms, s.window), (Some(me), Some(created), Some(WindowRef { pid: 77, hwnd: 555 })));
+        assert!(st.saved.is_empty());
+        assert!(snapshot(&st, 1, &SnapshotEnv::default()).sessions[0].can_focus);
+        // pid reused by another process (creation time differs): rejected, and the entry is discarded
+        let mut st = State { saved: vec![saved(created + 60_000)], ..State::default() };
+        ev(&mut st, post.clone(), 1);
+        assert_eq!(sess(&st, "s1").window, None);
+        assert!(st.saved.is_empty());
+        // another session's entry is untouched, and a SessionStart keeps its own widget info
+        let mut st = State { saved: vec![SavedWindow { session_id: "other".into(), ..saved(created) }], ..State::default() };
+        ev(&mut st, post, 1);
+        assert_eq!((sess(&st, "s1").window, st.saved.len()), (None, 1));
+    }
     #[test] fn sounds_input() {
         let mut st = State::default();
         reduce(&mut st, Input::Sounds(false), 0);
-        assert!(!st.sounds);
+        assert!(!st.prefs.sounds_permission && !st.prefs.sounds_done);
     }
     #[test] fn aggregate_priority_and_tie_breaks() {
         let mut st = started();

@@ -6,3 +6,7 @@
 @keyframes play { to { transform: translateX(-100%); } }
 .paused .sp::before { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .sp::before { animation: none; } }
+.fl { position: absolute; left: -6px; bottom: 0; width: var(--px, 8px); height: var(--h, 9px); overflow: hidden; image-rendering: pixelated; background-size: 0 0; }
+.fl::before { content: ""; position: absolute; left: 0; top: 0; height: 100%; width: calc(var(--n) * var(--px, 8px)); background: inherit; background-size: 100% 100%; background-repeat: no-repeat; will-change: transform; animation: play calc(var(--n) / var(--fps) * 1s) steps(var(--n)) infinite; }
+.paused .fl::before { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .fl::before { animation: none; } }

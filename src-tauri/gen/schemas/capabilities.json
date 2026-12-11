@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"strip and card windows","local":true,"windows":["strip","card"],"permissions":["core:default"]}}
+{"default":{"identifier":"default","description":"strip, card and settings windows","local":true,"windows":["strip","card","settings"],"permissions":["core:default"]}}

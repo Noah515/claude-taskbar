@@ -215,6 +215,24 @@ pub fn card_ready(app: &AppHandle) {
     if CARD_STATS.load(SeqCst) { if let Ok(h) = win.hwnd() { unsafe { SetForegroundWindow(h.0 as isize); } } }
 }
 
+/// Tray "Settings…": a normal window (focus, taskbar button, not topmost) created on open and destroyed on close.
+pub fn open_settings(app: &AppHandle) {
+    let app = app.clone();
+    // building a window from the menu callback can deadlock, so hop to the async runtime like show_card does
+    tauri::async_runtime::spawn(async move {
+        if let Some(w) = app.get_webview_window("settings") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+            return;
+        }
+        let b = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+            .title("Claude Taskbar settings").inner_size(420.0, 520.0).resizable(false).maximizable(false).center()
+            .additional_browser_args(BROWSER_ARGS);
+        if let Err(e) = b.build() { crate::app::log(&format!("settings window: {e}")); }
+    });
+}
+
 pub fn hide_card(app: &AppHandle) {
     CARD_PENDING.store(false, SeqCst);
     CARD_STATS.store(false, SeqCst);

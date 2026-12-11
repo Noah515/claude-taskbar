@@ -9,3 +9,8 @@ Write-Host "synced design -> $pub"
 New-Item -ItemType Directory -Force (Join-Path $pub 'sprites\acc') | Out-Null
 Copy-Item (Join-Path $root 'design\sprites\acc\*.png') (Join-Path $pub 'sprites\acc') -Force
 Copy-Item (Join-Path $root 'design\sprites\accessories.json') (Join-Path $pub 'sprites') -Force
+foreach ($d in 'ctx', 'tint', 'pant') {
+  New-Item -ItemType Directory -Force (Join-Path $pub "sprites\$d") | Out-Null
+  Copy-Item (Join-Path $root "design\sprites\$d\*.png") (Join-Path $pub "sprites\$d") -Force
+}
+Copy-Item (Join-Path $root 'design\sprites\context.json') (Join-Path $pub 'sprites') -Force

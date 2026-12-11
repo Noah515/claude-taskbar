@@ -37,7 +37,8 @@ pub fn spawn(sink: Box<dyn Fn(Snapshot) + Send>, on_notify: Box<dyn Fn(Notify) +
     });
 
     std::thread::spawn(move || {
-        let mut st = State::default();
+        let mut st = State { saved: crate::winstore::load(), ..State::default() };
+        let mut saved_on_disk = crate::winstore::entries(&st);
         let mut seq = 0u64;
         let mut tick_due = Instant::now() + TICK;
         let mut last_emit: Option<Instant> = None;
@@ -58,6 +59,12 @@ pub fn spawn(sink: Box<dyn Fn(Snapshot) + Send>, on_notify: Box<dyn Fn(Notify) +
                 for fx in reducer::reduce(&mut st, i, now_ms()) {
                     match fx { Effect::Changed => changed = true, Effect::Notify(n) => { let _ = ntx.send(n); } }
                 }
+            }
+            let now_saved = crate::winstore::entries(&st);
+            if now_saved != saved_on_disk {
+                let alive: Vec<_> = now_saved.iter().filter(|w| crate::winstore::still_valid(w)).cloned().collect();
+                crate::winstore::save(&alive);
+                saved_on_disk = now_saved;
             }
             // checked after the batch, so a continuous event stream cannot starve the tick
             if Instant::now() >= tick_due {

@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { CardRequest, FocusResult, Snapshot } from './contract';
+import type { CardRequest, FocusResult, Settings, Snapshot } from './contract';
 import { cardHeight, STATS_CARD } from './layout';
 import { render } from './render';
 
@@ -12,9 +12,10 @@ const EMPTY: Snapshot = {
 };
 let snap = EMPTY;
 let lastWidth = 0;
+let warnPct = 80; // usageWarnPct setting; drives the red/sweat steps
 function apply(s: Snapshot | null) {
   snap = s ?? EMPTY;
-  const w = Math.ceil(render(snap, root));
+  const w = Math.ceil(render(snap, root, Date.now(), warnPct));
   if (w !== lastWidth) { lastWidth = w; void invoke('set_strip_width', { width: w }); }
 }
 
@@ -64,6 +65,9 @@ async function start() {
   if (import.meta.env.DEV && location.search.includes('mock')) await (await import('./mock')).installMock();
   await listen<Snapshot>('snapshot', e => apply(e.payload));
   await listen('card_hidden', () => { statsOpen = false; });
+  const setWarn = (s: Settings) => { warnPct = s.usageWarnPct; apply(snap); };
+  await listen<Settings>('settings', e => setWarn(e.payload));
+  try { warnPct = (await invoke<Settings>('get_settings')).usageWarnPct; } catch { /* older backend: keep the default */ }
   apply(await invoke<Snapshot | null>('get_snapshot'));
   setInterval(() => apply(snap), 60_000); // reset countdown; keyed patching only touches the meter
 }

@@ -25,7 +25,7 @@ pub fn plan(n: &Notify, foreground: i64) -> Plan {
             Chime::Done
         }
     };
-    Plan { toast: true, chime: n.sounds.then_some(chime) }
+    Plan { toast: n.toast, chime: n.sounds.then_some(chime) }
 }
 
 #[cfg(windows)]
@@ -93,7 +93,7 @@ mod tests {
     use super::*;
     fn n(kind: NotifyKind) -> Notify {
         Notify { kind, session_id: "s".into(), title: "t".into(), body: "b".into(), turn_ms: 30_000,
-            subagent: false, sounds: true, hwnd: Some(100) }
+            subagent: false, toast: true, sounds: true, hwnd: Some(100) }
     }
     #[test] fn permission_and_question_toast_and_chime() {
         for k in [NotifyKind::Permission, NotifyKind::NeedsInput] {
@@ -133,6 +133,11 @@ mod tests {
         let mut p = n(NotifyKind::Permission);
         p.sounds = false;
         assert_eq!(plan(&p, 5), Plan { toast: true, chime: None });
+    }
+    #[test] fn toast_flag_is_independent_of_the_chime() {
+        let mut p = n(NotifyKind::Permission);
+        p.toast = false;
+        assert_eq!(plan(&p, 5), Plan { toast: false, chime: Some(Chime::Permission) });
     }
     #[cfg(windows)]
     #[test] fn app_id_registers_in_hkcu() {

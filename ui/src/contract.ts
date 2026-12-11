@@ -10,7 +10,9 @@ export interface SessionView {
   pending: { toolName: string | null; target: string | null } | null;
   startedAtMs: number; turnStartedAtMs: number | null; lastEventAtMs: number;
   adopted: boolean; canFocus: boolean;
-  contextPct: number | null;
+  contextPct: number | null; // latest message tokens / model window, 0-100
+  burnShare: number | null; burnHot: boolean; // share of all sessions' tokens over 60 min (0..1); burnHot = the single top session at >= 0.5 with 2+ active
+  cacheHitPct: number | null; // cache_read / (input + cache_read + cache_creation) over the last 20 assistant messages
   subagents: SubagentView[];
 }
 export interface UsageWindow { pct: number; precise: number; resetsAtMs: number | null }
@@ -44,4 +46,14 @@ export interface Stats {
   computing: boolean; // true until the first scan finishes (numbers are empty)
 }
 // Commands (invoke): get_snapshot() -> Snapshot | null; get_card() -> CardRequest | null; set_strip_width({width}); focus_session({sessionId}) -> FocusResult;
-// show_card({req}) ; hide_card(); get_stats() -> Stats; set_sounds({enabled}).  Events: 'snapshot' (Snapshot), 'card' (CardRequest).
+// show_card({req}) ; hide_card(); get_stats() -> Stats.  Events: 'snapshot' (Snapshot), 'card' (CardRequest), 'settings' (Settings).
+
+// Settings window (ARCHITECTURE 15). Commands: get_settings() -> Settings; set_settings({settings}) -> Settings (stored values, usageWarnPct clamped);
+// hooks_status() / install_hooks() / uninstall_hooks() -> HooksStatus.
+export interface Settings {
+  soundsPermission: boolean; soundsDone: boolean;
+  toastPermission: boolean; toastDone: boolean; toastUsage: boolean;
+  usageWarnPct: number; // 50..95
+  startWithWindows: boolean;
+}
+export interface HooksStatus { state: 'installed' | 'not-installed' | 'outdated' | 'failed'; text: string }
