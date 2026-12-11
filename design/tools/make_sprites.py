@@ -110,6 +110,7 @@ FRAME, GLINT = H("#2B1710"), H("#FFF4EC")
 PINK, PINK_D = H("#E8508C"), H("#B02F66")
 TEAL, TEAL_D = H("#2E9C94"), H("#1E6E68")
 SILVER, SILVER_D, GEM = H("#E4E8F0"), H("#A9B0C0"), H("#8E6FE6")
+PACK, PACK_D, PACK_H = H("#5E8F6A"), H("#3F6B4B"), H("#8DBF98")
 NOOUT = {"glasses"}  # thin dark frame is its own outline
 
 def acc_main(name, t, dx=0):
@@ -135,6 +136,15 @@ def acc_main(name, t, dx=0):
     elif name == "crown":
         P([(7, t-3), (11, t-3), (12, t-3), (16, t-3)], SILVER); R(7, 16, t-2, t-1, SILVER); R(7, 16, t-1, t-1, SILVER_D)
         P([(11, t-1), (12, t-1)], GEM)
+    elif name == "pant":  # open mouth + tongue, usage >= 97%
+        R(10, 13, t+7, t+7, FRAME); R(11, 12, t+8, t+8, PINK)
+    elif name == "pack1":
+        R(2, 4, t+8, t+11, PACK); R(2, 4, t+8, t+8, PACK_D); R(5, 5, t+2, t+7, PACK_D)
+    elif name == "pack2":
+        R(1, 4, t+6, t+11, PACK); R(1, 4, t+6, t+7, PACK_D); P([(2, t+9), (3, t+9)], PACK_H); R(5, 6, t+1, t+6, PACK_D)
+    elif name == "pack3":  # huge: strain cue = cream stress ticks above the pack
+        R(0, 4, t+5, t+11, PACK); R(0, 4, t+5, t+6, PACK_D); R(1, 3, t+8, t+9, PACK_H); R(5, 6, t, t+5, PACK_D)
+        P([(0, t+3), (2, t+4), (4, t+3)], GLINT)
     return render(c, Cv(24, 24), 24, 24) if name not in NOOUT else _flat(c, 24, 24)
 
 def acc_mini(name, t):
@@ -152,6 +162,10 @@ def acc_mini(name, t):
         R(6, 7, t-3, t-3, GLINT); R(5, 8, t-2, t-2, TEAL); R(4, 9, t-1, t-1, TEAL); R(3, 10, t, t, GLINT)
     elif name == "crown":
         P([(4, t-2), (6, t-2), (7, t-2), (9, t-2)], SILVER); R(4, 9, t-1, t-1, SILVER)
+    elif name == "pant": pass
+    elif name == "pack1": R(1, 2, t+3, t+4, PACK)
+    elif name == "pack2": R(1, 2, t+2, t+5, PACK); P([(3, t+1)], PACK_D)
+    elif name == "pack3": R(0, 2, t+1, t+5, PACK); R(0, 2, t+1, t+1, PACK_D); P([(0, t-1)], DROP)
     return render(c, Cv(14, 14), 14, 14) if name not in NOOUT else _flat(c, 14, 14)
 
 def _flat(c, w, h):
@@ -201,8 +215,10 @@ def build_S():
 
 
 def _drop(y):
-    m = Cv(24, 24); m.pix([(19, y), (19, y+1)], DROP); return render(m, Cv(24, 24), 24, 24)
-OV = {"overlay-sweat": (3, [_drop(y) for y in (8, 11, 14, 17)])}
+    m = Cv(24, 24); m.pix([(1, y), (0, y+1), (1, y+1), (0, y+2), (1, y+2)], DROP); return render(m, Cv(24, 24), 24, 24)
+def _mdrop(y):
+    m = Cv(14, 14); m.pix([(0, y), (0, y+1)], DROP); return render(m, Cv(14, 14), 14, 14)
+OV = {"overlay-sweat": (3, [_drop(y) for y in (4, 8, 12, 16)]), "overlay-sweat-mini": (3, [_mdrop(y) for y in (2, 4, 6, 8)])}
 # ---- mini (14x14, 8x7 body, 2 frames) ----
 def mini(t=4, eyes="open", leg=True, arm=None, extra=None, fxl=None):
     if CUR: return acc_mini(CUR, t)
@@ -242,7 +258,7 @@ meta = {}
 for name, (fps, fr) in S.items():
     strip(fr).save(os.path.join(OUT, f"{name}.png")); meta[name] = dict(size=[24, 24], frames=len(fr), fps=fps)
 for name, (fps, fr) in OV.items():
-    strip(fr).save(os.path.join(OUT, f"{name}.png")); meta[name] = dict(size=[24, 24], frames=len(fr), fps=fps)
+    strip(fr).save(os.path.join(OUT, f"{name}.png")); meta[name] = dict(size=list(fr[0].size), frames=len(fr), fps=fps)
 for name, (fps, fr) in M.items():
     strip(fr).save(os.path.join(OUT, f"mini-{name}.png")); meta["mini-" + name] = dict(size=[14, 14], frames=len(fr), fps=fps)
 json.dump(meta, open(os.path.join(OUT, "states.json"), "w"), indent=1)
@@ -298,3 +314,105 @@ def contact(bg, path, sc=4):
     img.resize((W * sc, Hh * sc), Image.NEAREST).convert("RGB").save(path)
 contact(H("#232225"), os.path.join(OUT, "..", "accessories-dark.png"))
 contact(H("#F3F3F3"), os.path.join(OUT, "..", "accessories-light.png"))
+
+# ---- context backpack overlays (stage 1: 40-70%, 2: 70-90%, 3: 90%+) and the burn flame ----
+COUT = os.path.join(OUT, "ctx"); os.makedirs(COUT, exist_ok=True)
+PK = {}
+for n in (1, 2, 3):
+    CUR = f"pack{n}"
+    Sp, Mp = build_S(), build_M()
+    CUR = None
+    PK[n] = (Sp, Mp)
+    for st_name, (fps, fr) in Sp.items(): strip(fr).save(os.path.join(COUT, f"pack{n}-{st_name}.png"))
+    for st_name, (fps, fr) in Mp.items(): strip(fr).save(os.path.join(COUT, f"pack{n}-mini-{st_name}.png"))
+FB, FW = H("#3D8BFF"), H("#EAF4FF")
+FLAME = [["..b...", "..bb..", ".bbbb.", ".bwwb.", "bbwwbb", "bbwwbb", ".bbbb."],
+         ["...b..", "..bb..", ".bbbb.", ".bwwb.", "bbwwbb", "bbwwbb", ".bbbb."],
+         ["......", "..bb..", ".bbbb.", ".bbwb.", "bbwwbb", "bbwwbb", ".bbbb."]]
+def flame(i):
+    c = Cv(8, 9)
+    for y, row in enumerate(FLAME[i]):
+        for x, ch in enumerate(row):
+            if ch != ".": c.set(x + 1, y + 1, FB if ch == "b" else FW)
+    return render(c, Cv(8, 9), 8, 9)
+flames = [flame(i) for i in range(3)]
+strip(flames).save(os.path.join(OUT, "flame.png"))
+json.dump({"stages": {"1": "40-69%", "2": "70-89%", "3": ">=90% (adds a sweat drop: about to compact)", "0": "below 40%: no overlay"},
+           "main": "ctx/pack<stage>-<state>.png (24x24, same frames/fps as the base state; draw above the base sprite, below the accessory)",
+           "mini": "ctx/pack<stage>-mini-<state>.png (14x14)",
+           "flame": {"file": "flame.png", "frame": [8, 9], "frames": 3, "fps": 4, "anchor": "left: -6px; bottom: 0 of the 24 px sprite box (sits in the 10 px group gap), shown for the burnHot session only"}},
+          open(os.path.join(OUT, "context.json"), "w"), indent=1)
+
+def ctx_sheet(bg, path, sc=4):
+    states = ["asleep", "thinking", "typing", "searching", "running", "needs-permission", "done", "error", "stale"]
+    minis = ["asleep", "working", "needs-permission", "done"]
+    rows = [(None, None), (1, None), (2, None), (3, None), (3, "cap"), (3, "crown"), (3, "headphones"), (2, "beanie")]
+    cw, pad = 24, 6
+    cols = len(states) + len(minis) + 1
+    W = cols * (cw + pad) + pad; Hh = len(rows) * (cw + pad) + pad
+    img = Image.new("RGBA", (W, Hh), bg)
+    for r, (n, a) in enumerate(rows):
+        y = pad + r * (cw + pad)
+        for ci, s_ in enumerate(states):
+            x = pad + ci * (cw + pad)
+            img.alpha_composite(base_S[s_][1][0], (x, y))
+            if n: img.alpha_composite(PK[n][0][s_][1][0], (x, y))
+            if a: img.alpha_composite(OVL[a][0][s_][1][0], (x, y))
+        for ci, s_ in enumerate(minis):
+            x = pad + (len(states) + ci) * (cw + pad) + 5
+            img.alpha_composite(base_M[s_][1][0], (x, y + 5))
+            if n: img.alpha_composite(PK[n][1][s_][1][0], (x, y + 5))
+            if a: img.alpha_composite(OVL[a][1][s_][1][0], (x, y + 5))
+        if r == 3: img.alpha_composite(flames[0], (pad + (cols - 1) * (cw + pad) + 8, y + 8))
+    img.resize((W * sc, Hh * sc), Image.NEAREST).convert("RGB").save(path)
+ctx_sheet(H("#232225"), os.path.join(OUT, "..", "context-dark.png"))
+ctx_sheet(H("#F3F3F3"), os.path.join(OUT, "..", "context-light.png"))
+
+# ---- usage tint (3 steps) and pant ----
+TINT = {1: ("#DD5642", "#B13E2C", "#F07E6A"), 2: ("#D84A42", "#AD3330", "#EE7468"), 3: ("#C8303A", "#9C2230", "#E65A5C")}
+TOUT = os.path.join(OUT, "tint"); os.makedirs(TOUT, exist_ok=True)
+POUT = os.path.join(OUT, "pant"); os.makedirs(POUT, exist_ok=True)
+TS = {}
+_orig = (BODY, SHADE, HI)
+for n, cols in TINT.items():
+    BODY, SHADE, HI = (H(c) for c in cols)   # palette swap of the BASE sprite only; accessories/overlays keep their colours
+    St, Mt = build_S(), build_M()
+    BODY, SHADE, HI = _orig
+    TS[n] = (St, Mt)
+    for st_name, (fps, fr) in St.items():
+        if st_name != "stale": strip(fr).save(os.path.join(TOUT, f"tint{n}-{st_name}.png"))
+    for st_name, (fps, fr) in Mt.items(): strip(fr).save(os.path.join(TOUT, f"tint{n}-mini-{st_name}.png"))
+CUR = "pant"; PANT = build_S(); CUR = None
+for st_name, (fps, fr) in PANT.items():
+    if st_name != "stale": strip(fr).save(os.path.join(POUT, f"pant-{st_name}.png"))
+def lum(h):
+    c = [int(h[i:i+2], 16) / 255 for i in (1, 3, 5)]; c = [x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4 for x in c]
+    return .2126*c[0] + .7152*c[1] + .0722*c[2]
+print("body luminance by step:", {0: round(lum("#D8724A"), 3), **{n: round(lum(c[0]), 3) for n, c in TINT.items()}})
+
+def tint_sheet(bg, path, sc=4):
+    states = ["asleep", "thinking", "typing", "searching", "running", "needs-permission", "done", "error"]
+    minis = ["asleep", "working", "needs-permission", "done"]
+    rows = [(0, "cap"), (1, "cap"), (2, "cap"), (3, "cap"), (3, None), (3, "crown")]
+    cw, pad = 24, 6
+    cols = len(states) + len(minis)
+    W = cols * (cw + pad) + pad; Hh = len(rows) * (cw + pad) + pad
+    img = Image.new("RGBA", (W, Hh), bg)
+    for r, (n, a) in enumerate(rows):
+        y = pad + r * (cw + pad)
+        Sx = base_S if n == 0 else TS[n][0]; Mx = base_M if n == 0 else TS[n][1]
+        for ci, s_ in enumerate(states):
+            x = pad + ci * (cw + pad)
+            img.alpha_composite(Sx[s_][1][0], (x, y))
+            if a: img.alpha_composite(OVL[a][0][s_][1][0], (x, y))
+            if n >= 2: img.alpha_composite(OV["overlay-sweat"][1][1], (x, y))
+            if n == 3: img.alpha_composite(PANT[s_][1][0], (x, y))
+        for ci, s_ in enumerate(minis):
+            x = pad + (len(states) + ci) * (cw + pad) + 5
+            img.alpha_composite(Mx[s_][1][0], (x, y + 5))
+            if a: img.alpha_composite(OVL[a][1][s_][1][0], (x, y + 5))
+            if n >= 2: img.alpha_composite(OV["overlay-sweat-mini"][1][1], (x, y + 5))
+    img.resize((W * sc, Hh * sc), Image.NEAREST).convert("RGB").save(path)
+tint_sheet(H("#232225"), os.path.join(OUT, "..", "usage-tint-dark.png"))
+tint_sheet(H("#F3F3F3"), os.path.join(OUT, "..", "usage-tint-light.png"))
+flames[0].save(os.path.join(OUT, "flame-icon.png"))  # 8x9, for the hover-card "Using x%" row

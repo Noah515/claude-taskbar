@@ -24,7 +24,8 @@ h2 span{font-weight:400;color:#8a8a92;margin-left:8px}
 .use:hover,.use.on{background:var(--hover)}
 .use .k{color:var(--text-2)} .use .v{font:600 15px/1 var(--font);font-variant-numeric:tabular-nums}
 .use .r{grid-column:1/3;color:var(--text-2);font-size:11px;font-variant-numeric:tabular-nums}
-.bar{height:3px;border-radius:2px;background:var(--track);overflow:hidden;grid-column:1/3}.bar b{display:block;height:100%;background:var(--text)}
+.bar{height:3px;border-radius:2px;background:var(--track);grid-column:1/3;position:relative}.bar b{display:block;height:100%;border-radius:2px;background:var(--text)}
+.tick{position:absolute;top:-2px;width:1px;height:7px;background:linear-gradient(var(--text-2) 0 2px,var(--bar) 2px 5px,var(--text-2) 5px 7px)}
 .bar.warn b{background:var(--warn)}.bar.crit b{background:var(--crit)}
 .v.warn{color:var(--warn)}.v.crit{color:var(--crit)}
 .use.na{display:block;color:var(--text-3);line-height:1.35;min-width:96px}
@@ -36,6 +37,8 @@ h2 span{font-weight:400;color:#8a8a92;margin-left:8px}
 .ag .row1{display:flex;align-items:center;gap:2px;height:24px}
 .ag .nm{font-size:11px;line-height:13px;margin-top:2px;max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);padding:0 2px;border-radius:var(--r-1)}
 .ag.need{background:var(--need-well)}
+.flame{position:absolute;left:-7px;bottom:-1px;width:8px;height:9px;background:url(sprites/flame.png) 0 0/auto 100% no-repeat;image-rendering:pixelated;animation:fl .75s steps(3) infinite}@keyframes fl{to{background-position-x:-24px}}
+.cx{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums}.cx b{color:var(--text);font-weight:600}.cx .mb{width:56px;height:3px;border-radius:2px;background:var(--track);overflow:hidden;margin-left:auto}.cx .mb i{display:block;height:100%;background:var(--text)}.cx .mb i.warn{background:var(--warn)}.cx .mb i.crit{background:var(--crit)}.cx img{width:8px;height:9px;image-rendering:pixelated}
 .ico{width:12px;height:12px;image-rendering:pixelated;margin-right:6px;vertical-align:-1px}
 .minis{display:grid;grid-template-columns:repeat(2,14px);grid-auto-rows:12px;gap:0 0;margin-left:-2px}
 .ov{position:absolute;left:0;top:0}.pw{position:relative;width:24px;height:24px}
@@ -75,21 +78,25 @@ h2 span{font-weight:400;color:#8a8a92;margin-left:8px}
 <script>
 const SP={asleep:[4,2],idle:[4,1],thinking:[4,3],typing:[4,8],searching:[4,4],running:[4,8],'needs-permission':[4,5],done:[4,6],sweating:[4,3],error:[2,2],stale:[1,1]};
 const MI={asleep:[2,2],working:[2,4],thinking:[3,3],'needs-permission':[2,5],done:[2,6]};
-const sp=(s,a)=>`<i class="sp" style="--img:url(sprites/${s}.png);--n:${SP[s][0]};--fps:${SP[s][1]}"></i>`+(a==null?'':`<i class="sp ov" style="--img:url(sprites/acc/${ACCN[a]}-${s}.png);--n:${SP[s][0]};--fps:${SP[s][1]}"></i>`);
+const lay=(url,n,fps,px)=>`<i class="sp ov" style="--px:${px}px;--img:url(${url});--n:${n};--fps:${fps}"></i>`;
+const sp=(s,o={})=>{const u=o.t&&s!=='stale'?`sprites/tint/tint${o.t}-${s}.png`:`sprites/${s}.png`;
+ return `<i class="sp" style="--img:url(${u});--n:${SP[s][0]};--fps:${SP[s][1]}"></i>`+(o.k?lay(`sprites/ctx/pack${o.k}-${s}.png`,SP[s][0],SP[s][1],24):'')+(o.a==null?'':lay(`sprites/acc/${ACCN[o.a]}-${s}.png`,SP[s][0],SP[s][1],24))+(o.t>=2&&s!=='stale'?lay('sprites/overlay-sweat.png',4,o.t==3?7:3,24):'')+(o.t==3&&s!=='stale'?lay(`sprites/pant/pant-${s}.png`,SP[s][0],SP[s][1],24):'')};
 const ACCN=['cap','headphones','glasses','bow','beanie','crown'];
 const ACCI={'api-server':0,'web-app':1,'dotfiles':2,'pcb-notes':3,'scratch':4,'no sessions':5};
-const mi=(s,a)=>`<i class="sp" style="--px:14px;--img:url(sprites/mini-${s}.png);--n:${MI[s][0]};--fps:${MI[s][1]}"></i>`+(a==null?'':`<i class="sp ov" style="--px:14px;--img:url(sprites/acc/${ACCN[a]}-mini-${s}.png);--n:${MI[s][0]};--fps:${MI[s][1]}"></i>`);
-const mw=(s,a)=>`<span class="pw" style="width:14px;height:14px">${mi(s,a)}</span>`;
+const mi=(s,o={})=>{const u=o.t?`sprites/tint/tint${o.t}-mini-${s}.png`:`sprites/mini-${s}.png`,n=MI[s][0],f=MI[s][1];
+ return `<i class="sp" style="--px:14px;--img:url(${u});--n:${n};--fps:${f}"></i>`+(o.k?lay(`sprites/ctx/pack${o.k}-mini-${s}.png`,n,f,14):'')+(o.a==null?'':lay(`sprites/acc/${ACCN[o.a]}-mini-${s}.png`,n,f,14))+(o.t>=2?lay('sprites/overlay-sweat-mini.png',4,3,14):'')};
+const mw=(s,o)=>`<span class="pw" style="width:14px;height:14px">${mi(s,o)}</span>`;
 const ico=n=>`<img class="ico" src="sprites/acc/icon-${ACCN[ACCI[n]]}.png">`;
 const lvl=p=>p>=90?'crit':p>=70?'warn':'';
+const paceOf=r=>{const m=r.match(/(?:(\d+)h)?\s*(?:(\d+)m)?/);const rem=(+m[1]||0)*60+(+m[2]||0);return Math.max(0,Math.min(100,(300-rem)/3))};
 const use=(a,b,na,on)=>na?`<div class="use na${on?' on':''}">usage unavailable<small>retrying in 4 min</small></div>`:
- `<div class="use${on?' on':''}"><span class="v ${lvl(a[0])}">${a[0]}%</span><span class="k">5h</span><div class="bar ${lvl(a[0])}"><b style="width:${a[0]}%"></b></div><span class="r">resets ${a[1]}</span></div>`;
-const ov=`<i class="sp ov" style="--img:url(sprites/overlay-sweat.png);--n:4;--fps:3"></i>`;
-const ag=(name,state,minis=[],cls='',sweat=0)=>{const a=ACCI[name]??5;return `<div class="ag ${cls}" title="${name}"><div class="row1"><div class="pw">${sp(state,a)}${sweat?ov:''}${cls.includes('sub')?'<i class="dot"></i>':''}</div>${minis.length?`<div class="minis">${minis.slice(0,4).map(m=>mw(m,a)).join('')}</div>${minis.length>1?`<i class="badge on">+${minis.length}</i>`:''}`:''}</div></div>`};
+ `<div class="use${on?' on':''}"><span class="v ${lvl(a[0])}">${a[0]}%</span><span class="k">5h</span><div class="bar ${lvl(a[0])}"><b style="width:${a[0]}%"></b><s class="tick" style="left:${paceOf(a[1]).toFixed(1)}%"></s></div><span class="r">resets ${a[1]}</span></div>`;
+const ag=(name,state,minis=[],cls='',sweat=0)=>{const o={a:ACCI[name]??5,t:+((cls.match(/\bt(\d)\b/)||[])[1]||0),k:+((cls.match(/\bk(\d)\b/)||[])[1]||0)};
+ return `<div class="ag ${cls}" title="${name}"><div class="row1"><div class="pw">${sp(state,o)}${cls.includes('fl')?'<i class="flame"></i>':''}${cls.includes('sub')?'<i class="dot"></i>':''}</div>${minis.length?`<div class="minis">${minis.slice(0,4).map(m=>mw(m,{...o,k:Math.min(o.k,2)})).join('')}</div>${minis.length>1?`<i class="badge on">+${minis.length}</i>`:''}`:''}</div></div>`};
 const bars=[0,0,0,0,0,0,1,0,2,5,8,7,4,6,9,12,8,5,3,6,2,1,0,0];
 function scene(o,theme,zoom){
   const strip=`<div class="strip ${o.lv||''}">${use(o.u1||[42,'1h 12m'],o.u2||[18,'3d 4h'],o.na,o.statsOpen)}<div class="agents">${(o.agents||[]).join('')}${o.more?`<div class="more">+${o.more}</div>`:''}</div></div>`;
-  const H=o.h||48+(o.card?200:0)+(o.stats?250:0);
+  const H=o.h||48+(o.card?270:0)+(o.stats?250:0);
   const card=o.card?`<div class="card" style="left:${o.cardX};bottom:56px;width:268px">${o.card}</div>`:'';
   const stats=o.stats?`<div class="card stats" style="left:8px;bottom:56px;width:300px">
    <div class="hd"><b>Today</b><span class="st">Wed Dec 9</span></div>
@@ -102,8 +109,11 @@ function scene(o,theme,zoom){
 }
 const AG=(n,s,m,c)=>ag(n,s,m,c);
 const hover=`<div class="hd"><b>${ico('api-server')}api-server</b><span class="st">typing &middot; 2m 14s</span></div>
- <div class="tool">Edit src/routes/usage.ts</div><div class="meta">context 61% &middot; started 14:02</div>
- <div class="sub">${mw("working",0)}<span>explore-routes</span><span>searching</span><span>0:42</span>${mw("working",0)}<span>test-runner</span><span>running</span><span>1:03</span></div>
+ <div class="tool">Edit src/routes/usage.ts</div><div class="meta">started 14:02</div>
+ <div class="cx"><span>Context</span><b>72%</b><span>(144k / 200k)</span><span class="mb"><i class="warn" style="width:72%"></i></span></div>
+ <div class="cx"><img src="sprites/flame-icon.png" alt=""><span>Using <b>61%</b> of your last hour</span></div>
+ <div class="cx"><span>Cache <b>94%</b></span></div>
+ <div class="sub">${mw("working",{a:0})}<span>explore-routes</span><span>searching</span><span>0:42</span>${mw("working",{a:0})}<span>test-runner</span><span>running</span><span>1:03</span></div>
  <div class="hint">Click to open this terminal</div>`;
 const adopted=`<div class="hd"><b>${ico('scratch')}scratch</b><span class="st">thinking</span></div>
  <div class="tool">Bash npm test</div><div class="meta">started before widget &middot; elapsed unknown</div>
@@ -112,12 +122,15 @@ const SC=[
  ['0 agents','Meter plus one sleeping sprite so it never looks broken. Hover: No Claude Code sessions running.',{agents:[ag('','asleep')]}],
  ['1 working + 2 subagents','Typing. Minis are the subagents (searching, running).',{agents:[AG('api-server','typing',['working','working'])]}],
  ['1 needs permission','Amber well behind the slot, "!" and wave, chime. Other agent keeps working. Each session wears its own accessory.',{agents:[AG('api-server','needs-permission',[],'need'),AG('dotfiles','searching',['working'])]}],
+ ['Context backpack + burn flame','Backpack grows with context: none under 40%, small 40-69, big 70-89, huge 90+ (strain ticks). Left to right: 30%, 55%, 78%, 93% (the last also carries the flame: it is using most of your limit). Subagent minis wear the pack too (capped at big).',{agents:[AG('api-server','typing',['working'],'k0'),AG('dotfiles','searching',[],'k1'),AG('web-app','running',['working'],'k2'),AG('pcb-notes','thinking',['working'],'k3 fl')]}],
+ ['Plan usage tint (80 / 90 / 97)','Every Pip (and mini) reddens in 3 steps from the warn threshold; from 90 they sweat (left of the head), from 97 faster sweat plus a pant. Shown: 82%, 92%, 98%. The "!" still wins.',{u1:[92,'0h 30m'],agents:[AG('api-server','typing',['working'],'t1'),AG('dotfiles','needs-permission',[],'need t2'),AG('web-app','asleep',[],'t3'),AG('pcb-notes','done',[],'t3')]}],
+ ['Ahead of pace','The 1 px tick is the even-burn point for the 5 h window; here the fill (78%) is far past it (37%): burning too fast.',{u1:[78,'3h 10m'],agents:[AG('api-server','typing',['working'])]}],
  ['6 sessions, "+N"','Five shown (most urgent first; the amber dot on web-app = a subagent needs you), the rest folded into +1; up to 4 minis per session. Usage at 78% turns amber.',{u1:[78,'0h 41m'],agents:[AG('api-server','needs-permission',[],'need'),AG('web-app','running',['working','working','working'],'sub'),AG('dotfiles','thinking'),AG('pcb-notes','done'),AG('scratch','asleep')],more:1}],
  ['360 px budget (collapse order c1, c2, c3)','Free width 360: subagents folded into a count badge, meter drops its reset line (names are gone; accessories identify sessions). 5 slots + "+1" still fit. Card shows an adopted session: the context row is optional, hidden when unknown.',{lv:'c1 c2 c3',budget:360,u1:[78,'0h 41m'],agents:[AG('api-server','needs-permission',[],'need'),AG('web-app','running',['working','working','working','working'],'sub'),AG('dotfiles','thinking'),AG('pcb-notes','done'),AG('scratch','thinking',[],'on')],more:1,card:adopted,cardX:'250px'}],
  ['Hover card','The accessory icon replaces the old colour dot. 150 ms ease-out, opens above the strip, never covers the strip.',{agents:[AG('api-server','typing',['working','working'],'on'),AG('dotfiles','asleep')],card:hover,cardX:'88px'}],
  ['Stats popover','Click the meter. Numbers from local transcripts.',{stats:1,statsOpen:1,agents:[AG('api-server','typing',['working']),AG('dotfiles','asleep')]}],
  ['Usage unavailable','Left: endpoint failed, agents unaffected. Agents keep their state; stale (grey) means no events for a while.',{na:1,agents:[AG('api-server','typing'),AG('dotfiles','stale')]}],
- ['Usage at 91%','Sweat is an overlay on any pose (not a state); meter red above 90%.',{u1:[91,'0h 18m'],u2:[64,'1d 9h'],agents:[AG('api-server','typing',['working'],'',1),AG('dotfiles','thinking',[],'',1)]}],
+ ['Usage at 91%','Usage tint step 3 with sweat and pant; meter red above 90%.',{u1:[91,'0h 18m'],u2:[64,'1d 9h'],agents:[AG('api-server','typing',['working'],'t3'),AG('dotfiles','thinking',[],'t3')]}],
 ];
 let h='';
 for(const [t,d,o] of SC){

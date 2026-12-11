@@ -12,6 +12,11 @@
   --card: #2C2B2E;           --card-edge: #3F3E43; --card-shadow: 0 8px 24px rgba(0,0,0,.45);
   --hover: rgba(255,255,255,.08);
   --need-well: rgba(255,178,36,.16);  /* soft amber slot well behind a needs-permission session */
+  /* settings window (Windows 11 Settings look; accent = the system accent colour, Windows default blue shown) */
+  --accent: #4CC2FF;         --accent-fg: #000000;     --accent-text: #60CDFF;
+  --win: #202020;            --win-title: #1C1C1C;     --row: rgba(255,255,255,.045);   --row-edge: rgba(255,255,255,.08);
+  --field: rgba(255,255,255,.06);  --field-edge: rgba(255,255,255,.12);  --sw-off-edge: #A8A8A8;  --sw-on-knob: #000000;
+  --btn: rgba(255,255,255,.08);    --btn-edge: rgba(255,255,255,.1);
 }
 [data-theme="light"] {
   --bar: #F3F3F3;
@@ -25,6 +30,10 @@
   --card: #FAFAFA;           --card-edge: #E0E0E3; --card-shadow: 0 8px 24px rgba(0,0,0,.18);
   --hover: rgba(0,0,0,.06);
   --need-well: rgba(143,87,0,.12);
+  --accent: #0067C0;         --accent-fg: #FFFFFF;     --accent-text: #0067C0;
+  --win: #F3F3F3;            --win-title: #EEEEEE;     --row: #FBFBFB;                  --row-edge: #E5E5E5;
+  --field: #FFFFFF;          --field-edge: #D0D0D0;    --sw-off-edge: #5C5C5C;          --sw-on-knob: #FFFFFF;
+  --btn: #FFFFFF;            --btn-edge: #D6D6D6;
 }
 :root {
   --font: "Segoe UI Variable Small", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;

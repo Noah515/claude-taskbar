@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>claude-taskbar settings mockup</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#121214;color:#d8d8dc;font:13px var(--font-text);padding:24px 28px 40px;width:1000px}
+h1{font:600 18px var(--font-text)}.note{color:#9a9aa2;margin:4px 0 18px;line-height:1.45;max-width:760px}
+.grid{display:grid;grid-template-columns:420px 420px;gap:32px 40px}.cap{font-size:11px;color:#77777f;margin-bottom:4px}
+/* window */
+.win{width:420px;height:520px;background:var(--win);color:var(--text);border:1px solid var(--row-edge);border-radius:8px;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,.4);font:14px/1.3 var(--font-text);display:flex;flex-direction:column}
+.title{height:36px;background:var(--win-title);display:flex;align-items:center;padding-left:12px;gap:8px;flex:none;font:12px var(--font)}
+.title .x{margin-left:auto;display:flex}.title .x i{width:46px;height:36px;display:grid;place-items:center;color:var(--text-2);font-style:normal;font-size:12px}
+.body{padding:6px 20px 0;flex:1;display:flex;flex-direction:column;gap:8px}
+.sec>h2{font:600 14px/20px var(--font-text);margin:0 0 3px}
+.card{background:var(--row);border:1px solid var(--row-edge);border-radius:4px}
+.r{display:flex;align-items:center;min-height:31px;padding:0 12px;gap:12px}.r+.r{border-top:1px solid var(--row-edge)}
+.r .l{flex:1}.r .d{display:block;color:var(--text-2);font-size:12px;line-height:15px}
+.cols{display:flex;gap:0;color:var(--text-2);font-size:12px;height:18px;align-items:center;padding:0 12px}.cols span{width:56px;text-align:center}.cols .sp-{flex:1}
+.pair{display:flex}.pair .c{width:56px;display:grid;place-items:center}
+/* switch */
+.sw{width:40px;height:20px;border-radius:10px;border:1px solid var(--sw-off-edge);position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:4px;top:4px;width:10px;height:10px;border-radius:5px;background:var(--sw-off-edge)}
+.sw.on{background:var(--accent);border-color:var(--accent)}.sw.on::after{left:23px;width:12px;height:12px;top:3px;background:var(--sw-on-knob)}
+/* slider */
+.sl{width:150px;height:20px;position:relative}.sl::before{content:"";position:absolute;left:0;right:0;top:8px;height:4px;border-radius:2px;background:var(--field-edge)}
+.sl b{position:absolute;left:0;top:8px;height:4px;border-radius:2px;background:var(--accent)}.sl i{position:absolute;top:0;width:20px;height:20px;border-radius:10px;background:var(--win);border:1px solid var(--field-edge);margin-left:-10px}
+.sl i::after{content:"";position:absolute;left:5px;top:5px;width:8px;height:8px;border-radius:4px;background:var(--accent)}
+.val{width:36px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+/* key field + buttons */
+.key{min-width:150px;height:30px;padding:0 10px;border-radius:4px;background:var(--field);border:1px solid var(--field-edge);border-bottom-color:var(--sw-off-edge);display:flex;align-items:center;font:600 13px var(--font)}
+.key.cap{margin:0;color:var(--text);border-bottom:2px solid var(--accent)}.key.cap em{font-style:normal;color:var(--text-2);font-weight:400}
+.key.bad{border-color:var(--crit);border-bottom:2px solid var(--crit)}
+.err{color:var(--crit);font-size:12px;line-height:15px;padding:0 12px 8px;margin-top:-2px}
+.off{opacity:.45}
+.btn{height:30px;padding:0 14px;border-radius:4px;background:var(--btn);border:1px solid var(--btn-edge);display:inline-flex;align-items:center;font:14px var(--font-text)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.stat{display:inline-flex;align-items:center;gap:6px;font-weight:600}.stat i{width:8px;height:8px;border-radius:4px;background:var(--ok)}
+.stat.warn{color:var(--warn)}.stat.warn i{background:var(--warn)}.stat.none{color:var(--text-2)}.stat.none i{background:var(--text-3)}
+.foot{padding:4px 0 0;color:var(--text-2);font-size:12px}
+.pip{width:24px;height:24px;background:url(sprites/thinking.png) 0 0/auto 100% no-repeat;image-rendering:pixelated;animation:p 1.33s steps(4) infinite}@keyframes p{to{background-position-x:-96px}}
+</style></head><body>
+<h1>claude-taskbar: settings window mockup</h1>
+<p class="note">Normal 420x520 window, Windows 11 Settings look (Mica-like fill, 4 px control radius, 8 px window radius, system accent: Windows default blue shown). Top: defaults (hooks installed). Bottom left: hooks needing repair. Bottom right: hooks not installed. Dark and light follow the system theme. Notifications use a Sound / Toast grid so every toggle fits without scrolling.</p>
+<div class="grid" id="g"></div>
+<script>
+const sw=(on)=>`<i class="sw${on?' on':''}"></i>`;
+function win(th,v){
+ const bad=v==='err';
+ return `<div data-theme="${th}"><div class="cap">${th} &middot; ${v==='err'?'repair state':v==='none'?'hooks not installed':'defaults'}</div><div class="win"><div class="title"><i class="pip"></i><span>Settings</span><span class="x"><i>&#x2013;</i><i>&#x2715;</i></span></div>
+ <div class="body">
+  <div class="sec"><h2>Notifications</h2><div class="card">
+   <div class="cols"><span class="sp-"></span><span>Sound</span><span>Toast</span></div>
+   <div class="r"><span class="l">Needs permission</span><div class="pair"><span class="c">${sw(1)}</span><span class="c">${sw(1)}</span></div></div>
+   <div class="r"><span class="l">Task finished</span><div class="pair"><span class="c">${sw(1)}</span><span class="c">${sw(0)}</span></div></div>
+   <div class="r"><span class="l">Usage warning</span><div class="pair"><span class="c"></span><span class="c">${sw(1)}</span></div></div>
+   <div class="r" style="min-height:38px"><span class="l">Warn at</span><div class="sl"><b style="width:67%"></b><i style="left:67%"></i></div><span class="val">80%</span></div>
+  </div></div>
+  <div class="sec"><h2>Startup</h2><div class="card"><div class="r"><span class="l">Start with Windows</span>${sw(1)}</div></div></div>
+  <div class="sec"><h2>Claude Code hooks</h2><div class="card">
+   <div class="r" style="min-height:42px">${v==='err'?'<span class="stat warn"><i></i>Needs repair</span>':v==='none'?'<span class="stat none"><i></i>Not installed</span>':'<span class="stat"><i></i>Installed</span>'}<span class="l"></span>${v==='err'?'<span class="btn pri">Repair</span><span class="btn">Uninstall</span>':v==='none'?'<span class="btn pri">Install</span>':'<span class="btn">Uninstall</span>'}</div>
+  </div><div class="foot">Your settings file is backed up before any change.</div></div>
+ </div></div></div>`;
+}
+document.getElementById('g').innerHTML=['dark','light'].map(t=>win(t,'ok')).join('')+win('dark','err')+win('light','none');
+</script></body></html>
