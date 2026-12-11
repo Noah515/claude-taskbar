@@ -9,6 +9,9 @@ export interface Meter {
   tip: string;
 }
 
+/** Meter colour band shared by the strip and the weekly row. */
+export const level = (pct: number): '' | 'warn' | 'crit' => (pct >= 90 ? 'crit' : pct >= 70 ? 'warn' : '');
+
 export function fmtDuration(ms: number): string {
   const m = Math.max(0, Math.round(ms / 60000));
   return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
@@ -41,7 +44,7 @@ export function meter(u: UsageView, now: number): Meter {
   const full = u.fiveHourFullAtMs != null && u.fiveHourFullAtMs > now ? u.fiveHourFullAtMs : null;
   const pace = full ? `\nAt this pace: limit at ${clock12(full)}` : '';
   return {
-    na: false, pct: w.pct, level: w.pct >= 90 ? 'crit' : w.pct >= 70 ? 'warn' : '',
+    na: false, pct: w.pct, level: level(w.pct),
     reset: w.resetsAtMs ? fmtDuration(w.resetsAtMs - now) : '',
     soon: full && full - now <= 3600_000 && (!w.resetsAtMs || full < w.resetsAtMs) ? fmtDuration(full - now) : '',
     line2: '',

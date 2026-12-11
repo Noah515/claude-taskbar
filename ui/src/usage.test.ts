@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../src-tauri/tests/fixtures/snapshot.example.json';
-import type { Snapshot, UsageView } from './contract';
+import type { Snapshot, Stats, UsageView } from './contract';
 import { fmtDuration, meter } from './usage';
 import { cardHtml, subagentName, subagentNames } from './cardView';
 import { statsHtml } from './statsView';
@@ -69,23 +69,37 @@ describe('hover card', () => {
 });
 
 describe('stats popover', () => {
-  const stats = {
-    dayStartMs: Date.UTC(2026, 11, 9, 12), sessions: 7, messages: 63, tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 3_800_000 },
-    estCostUsd: 11.456, hourly: [...Array(15).fill(0), 12, ...Array(8).fill(1)], busiestHour: 15, streakDays: 12, unpricedModels: [], priceTableVersion: 'x', computing: false, bySession: {},
+  const stats: Stats = {
+    dayStartMs: new Date(2026, 11, 9, 12).getTime(), sessions: 7, messages: 63, tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 3_800_000 },
+    estCostUsd: 11.456, daily: [2_100_000, 3_400_000, 0, 1_200_000, 5_600_000, 4_300_000, 3_800_000], weekTokens: 20_400_000, weekEstCostUsd: 61.84,
+    streakDays: 12, unpricedModels: [], priceTableVersion: 'x', computing: false, bySession: {},
   };
-  it('renders the numbers, 24 bars with the busiest hour marked, and the footer', () => {
+  it('renders today, seven day bars (today highlighted, titled), and the week totals', () => {
     const h = statsHtml(stats);
     expect(h).toContain('<b>7</b><span>sessions</span>');
     expect(h).toContain('3.8M');
     expect(h).toContain('$11.46');
-    expect(h.match(/<i class/g)).toHaveLength(24);
-    expect(h.match(/class="pk"/g)).toHaveLength(1);
-    expect(h).toContain('Busiest hour 3 pm');
     expect(h).toContain('12-day streak');
+    expect(h.match(/<i class/g)).toHaveLength(7);
+    expect(h.match(/class="pk"/g)).toHaveLength(1);
+    expect(h).toMatch(/class="pk"[^>]*title="Wed: 3\.8M tokens"/); // 9 Dec 2026 is a Wednesday
+    expect(h).toMatch(/title="Fri: 3\.4M tokens"/);
+    expect(h).toContain('20.4M tokens');
+    expect(h).toContain('$61.84 est.');
+    expect(h).not.toContain('Messages by hour');
   });
-  it('omits the footer parts when unknown', () => {
-    const h = statsHtml({ ...stats, busiestHour: null, streakDays: 0 });
-    expect(h).not.toContain('Busiest');
-    expect(h).not.toContain('streak');
+  it('shows the weekly limit row only when sevenDay is known, with the meter colour band', () => {
+    expect(statsHtml(stats)).not.toContain('of weekly limit');
+    const u = (pct: number) => ({ ...snap.usage, sevenDay: { pct, precise: pct, resetsAtMs: new Date(2026, 11, 14, 15).getTime() } });
+    const h = statsHtml(stats, u(78));
+    expect(h).toContain('78%');
+    expect(h).toContain('of weekly limit');
+    expect(h).toMatch(/resets Mon 3 pm/);
+    expect(h).toContain('class="bar warn"');
+    expect(statsHtml(stats, u(95))).toContain('class="bar crit"');
+    expect(statsHtml(stats, { ...snap.usage, sevenDay: null })).not.toContain('of weekly limit');
+  });
+  it('omits the streak when zero', () => {
+    expect(statsHtml({ ...stats, streakDays: 0 })).not.toContain('streak');
   });
 });

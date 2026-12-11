@@ -36,7 +36,9 @@ export interface FocusResult { ok: boolean; reason: null | 'minimized' | 'no-win
 export interface Stats {
   dayStartMs: number; sessions: number; messages: number;
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
-  estCostUsd: number; hourly: number[]; busiestHour: number | null; streakDays: number;
+  estCostUsd: number; streakDays: number;
+  daily: number[]; // total tokens per local day, exactly 7, oldest first, last = today
+  weekTokens: number; weekEstCostUsd: number; // sums over those 7 days
   unpricedModels: string[]; priceTableVersion: string;
   bySession: Record<string, { tokens: number; estCostUsd: number; messages: number }>; // running totals per session id
   computing: boolean; // true until the first scan finishes (numbers are empty)

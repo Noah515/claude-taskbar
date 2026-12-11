@@ -102,4 +102,4 @@ export function buildLayout(snap: Snapshot, prev: string[] = [], prevAcc?: Map<s
     if (width <= snap.budgetPx || (step >= 2 && slots.length <= 1)) return { slots, more, foldMinis, hideReset, width, accs };
   }
 }
-export const STATS_CARD = { width: 300, height: 232 };
+export const STATS_CARD = { width: 300, height: 250 };

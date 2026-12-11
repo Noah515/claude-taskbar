@@ -35,7 +35,7 @@ function draw() {
   let html = '';
   if (req?.kind === 'stats') {
     refreshStats();
-    if (stats) html = statsHtml(stats); // stale numbers beat an empty card; refreshed when they arrive
+    if (stats) html = statsHtml(stats, snap?.usage); // stale numbers beat an empty card; refreshed when they arrive
   } else {
     const s = req?.kind === 'agent' && snap?.sessions.find(x => x.id === req!.sessionId);
     if (s) {

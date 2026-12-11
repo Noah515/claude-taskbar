@@ -1,5 +1,5 @@
 //! Daily stats from local transcripts (~/.claude/projects/**/*.jsonl): sessions, tokens, estimated cost,
-//! busiest hour, streak, plus a running total per session. Incremental and deduplicated by message.
+//! the last 7 days of tokens, streak, plus a running total per session. Incremental and deduplicated by message.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
@@ -26,7 +26,8 @@ pub struct SessionTotal { pub tokens: u64, pub est_cost_usd: f64, pub messages: 
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     pub day_start_ms: u64, pub sessions: u32, pub messages: u32, pub tokens: Tokens, pub est_cost_usd: f64,
-    pub hourly: Vec<u32>, pub busiest_hour: Option<u8>, pub streak_days: u32,
+    /// total tokens per local day, exactly 7 entries, oldest first, last = today
+    pub daily: Vec<u64>, pub week_tokens: u64, pub week_est_cost_usd: f64, pub streak_days: u32,
     pub unpriced_models: Vec<String>, pub price_table_version: String,
     /// running total per session id over everything scanned (not only today): for the hover card
     pub by_session: HashMap<String, SessionTotal>,
@@ -51,7 +52,7 @@ fn price_for(model: &str) -> Option<Price> {
 }
 
 // ---- scan ----
-struct Msg { day: i64, hour: u8, session: String, model: String, t: [u64; 5] } // input, output, cache_read, write 5m, write 1h
+struct Msg { day: i64, session: String, model: String, t: [u64; 5] } // input, output, cache_read, write 5m, write 1h
 
 #[derive(Default)]
 pub struct ScanCache { files: HashMap<PathBuf, (u64, u64)>, msgs: HashMap<u64, Msg> }
@@ -76,7 +77,7 @@ impl ScanCache {
         }
         let Some(ms) = v["timestamp"].as_str().and_then(crate::usage::parse_rfc3339_ms) else { return };
         let local = ms as i64 + tz_min as i64 * 60_000;
-        self.msgs.insert(key, Msg { day: local.div_euclid(DAY_MS), hour: (local.rem_euclid(DAY_MS) / 3_600_000) as u8,
+        self.msgs.insert(key, Msg { day: local.div_euclid(DAY_MS),
             session: v["sessionId"].as_str().unwrap_or("").to_owned(), model: m["model"].as_str().unwrap_or("").to_owned(), t });
     }
 
@@ -122,7 +123,7 @@ fn cost(model: &str, t: &[u64; 5]) -> f64 {
 pub fn compute(root: &Path, now_ms: u64, tz_offset_min: i32, cache: &mut ScanCache) -> Stats {
     cache.scan(root, tz_offset_min);
     let today = (now_ms as i64 + tz_offset_min as i64 * 60_000).div_euclid(DAY_MS);
-    let mut s = Stats { day_start_ms: (today * DAY_MS - tz_offset_min as i64 * 60_000).max(0) as u64, hourly: vec![0; 24],
+    let mut s = Stats { day_start_ms: (today * DAY_MS - tz_offset_min as i64 * 60_000).max(0) as u64, daily: vec![0; 7],
         price_table_version: prices().version.clone(), ..Default::default() };
     let (mut sessions, mut unpriced, mut days) = (HashSet::new(), HashSet::new(), HashSet::new());
     for m in cache.msgs.values() {
@@ -133,10 +134,15 @@ pub fn compute(root: &Path, now_ms: u64, tz_offset_min: i32, cache: &mut ScanCac
         st.messages += 1;
         if price_for(&m.model).is_none() { unpriced.insert(m.model.clone()); }
         days.insert(m.day);
+        if (today - 6..=today).contains(&m.day) {
+            let tok = m.t.iter().sum::<u64>();
+            s.daily[(m.day - (today - 6)) as usize] += tok;
+            s.week_tokens += tok;
+            s.week_est_cost_usd += c;
+        }
         if m.day != today { continue; }
         sessions.insert(m.session.clone());
         s.messages += 1;
-        s.hourly[m.hour as usize] += 1;
         s.tokens.input += m.t[0];
         s.tokens.output += m.t[1];
         s.tokens.cache_read += m.t[2];
@@ -145,7 +151,6 @@ pub fn compute(root: &Path, now_ms: u64, tz_offset_min: i32, cache: &mut ScanCac
     }
     s.tokens.total = s.tokens.input + s.tokens.output + s.tokens.cache_read + s.tokens.cache_write;
     s.sessions = sessions.len() as u32;
-    s.busiest_hour = s.hourly.iter().enumerate().filter(|(_, n)| **n > 0).max_by_key(|(h, n)| (**n, std::cmp::Reverse(*h))).map(|(h, _)| h as u8);
     let mut d = if days.contains(&today) { today } else { today - 1 };
     while days.contains(&d) && s.streak_days < STREAK_CAP { s.streak_days += 1; d -= 1; }
     let mut u: Vec<String> = unpriced.into_iter().filter(|m| !m.is_empty()).collect();
@@ -202,7 +207,7 @@ pub fn compute_today() -> Stats {
         (g.stats.clone(), g.at.is_none_or(|t| t.elapsed() > REFRESH_AFTER))
     };
     if stale { refresh_async(); }
-    cur.unwrap_or_else(|| Stats { hourly: vec![0; 24], computing: true, price_table_version: prices().version.clone(), ..Default::default() })
+    cur.unwrap_or_else(|| Stats { daily: vec![0; 7], computing: true, price_table_version: prices().version.clone(), ..Default::default() })
 }
 
 #[cfg(test)]
@@ -222,7 +227,7 @@ mod tests {
     const NOW: u64 = 1_796_904_000_000;
 
     #[test]
-    fn duplicated_rows_count_once_and_tokens_cost_and_hours_match_a_hand_count() {
+    fn duplicated_rows_count_once_and_tokens_cost_and_week_match_a_hand_count() {
         let d = dir("main");
         let u1 = r#"{"input_tokens":100,"output_tokens":10,"cache_read_input_tokens":1000,"cache_creation_input_tokens":500,"cache_creation":{"ephemeral_5m_input_tokens":200,"ephemeral_1h_input_tokens":300}}"#;
         let u2 = r#"{"input_tokens":100,"output_tokens":400,"cache_read_input_tokens":1000,"cache_creation_input_tokens":500,"cache_creation":{"ephemeral_5m_input_tokens":200,"ephemeral_1h_input_tokens":300}}"#;
@@ -251,14 +256,16 @@ mod tests {
             + (50.0 * 3.0 + 50.0 * 15.0) / 1e6 + 15.0;
         assert!((s.est_cost_usd - sonnet).abs() < 1e-9, "{} vs {sonnet}", s.est_cost_usd);
         assert_eq!(s.unpriced_models, ["made-up-model"]);
-        assert_eq!((s.hourly[9], s.hourly[10], s.hourly[1]), (2, 1, 1));
-        assert_eq!(s.busiest_hour, Some(9));
+        // week = Dec 4..=10; the Dec 8 opus row (20 tokens) is two days back
+        assert_eq!(s.daily.len(), 7);
+        assert_eq!((s.daily[4], s.daily[6]), (20, s.tokens.total));
+        assert_eq!(s.week_tokens, 20 + s.tokens.total);
+        assert!((s.week_est_cost_usd - (s.est_cost_usd + (10.0 * 4.0 + 10.0 * 20.0) / 1e6)).abs() < 1e-9);
         assert_eq!(s.streak_days, 1, "today only: Dec 9 is empty");
         assert_eq!(s.day_start_ms, NOW - 12 * 3_600_000);
         let t = &s.by_session["s1"];
         assert_eq!((t.messages, t.tokens), (4, s.tokens.total));
         assert_eq!(s.by_session["s0"].messages, 1, "per-session totals cover earlier days too");
-        assert_eq!(s.hourly.len(), 24);
     }
 
     #[test]
@@ -285,18 +292,23 @@ mod tests {
         let d = dir("tz");
         let mut body = String::new();
         // timestamps UTC 23:30 on Dec 8, 9 and 10 = 18:30 local at UTC-5; plus a gap on Dec 6
-        for (i, day) in ["06", "08", "09", "10"].iter().enumerate() {
+        for (i, day) in ["02", "03", "06", "08", "09", "10"].iter().enumerate() {
             body += &row(&format!("m{i}"), "r", "s", &format!("2026-12-{day}T23:30:00Z"), "claude-haiku-4-5", r#"{"input_tokens":1,"output_tokens":1}"#);
+        }
+        // day boundary at UTC-5: 04:59Z is 23:59 local the day before, 05:00Z is 00:00 local
+        for (i, ts) in ["2026-12-10T04:59:00Z", "2026-12-10T05:00:00Z"].iter().enumerate() {
+            body += &row(&format!("b{i}"), "r", "s", ts, "claude-haiku-4-5", r#"{"input_tokens":1,"output_tokens":1}"#);
         }
         std::fs::write(d.join("proj/t.jsonl"), body).unwrap();
         let s = compute(&d, NOW + 10 * 3_600_000, -300, &mut ScanCache::default()); // 22:00 UTC = 17:00 local
         assert_eq!(s.streak_days, 3);
-        assert_eq!(s.hourly[18], 1, "local hour, not UTC");
-        assert_eq!(s.busiest_hour, Some(18));
+        // 2 tokens per message; window = Dec 4..=10 local; Dec 2 and 3 are outside, the gap on Dec 7 is 0
+        assert_eq!(s.daily, [0, 0, 2, 0, 2, 4, 4]);
+        assert_eq!(s.week_tokens, 12);
         // nothing yet today: the streak still counts up to yesterday
         let s = compute(&d, NOW + 24 * 3_600_000, -300, &mut ScanCache::default());
         assert_eq!((s.messages, s.streak_days), (0, 3));
-        assert_eq!(s.busiest_hour, None);
+        assert_eq!(s.daily, [0, 2, 0, 2, 4, 4, 0], "the window slides with the day");
     }
 
     #[test]
@@ -311,7 +323,7 @@ mod tests {
     #[test]
     fn serializes_to_the_camel_case_contract() {
         let v = serde_json::to_value(compute_today()).unwrap();
-        for k in ["dayStartMs", "sessions", "messages", "tokens", "estCostUsd", "hourly", "busiestHour", "streakDays", "unpricedModels", "priceTableVersion", "bySession", "computing"] {
+        for k in ["dayStartMs", "sessions", "messages", "tokens", "estCostUsd", "daily", "weekTokens", "weekEstCostUsd", "streakDays", "unpricedModels", "priceTableVersion", "bySession", "computing"] {
             assert!(v.get(k).is_some(), "{k}");
         }
         assert!(v["tokens"].get("cacheRead").is_some());

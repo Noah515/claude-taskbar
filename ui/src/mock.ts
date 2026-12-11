@@ -5,7 +5,7 @@ import type { AgentState, Snapshot, Stats } from './contract';
 
 const STATS: Stats = {
   dayStartMs: Date.now(), sessions: 7, messages: 63, tokens: { input: 210_000, output: 380_000, cacheRead: 2_900_000, cacheWrite: 310_000, total: 3_800_000 },
-  estCostUsd: 11.46, hourly: [0, 0, 0, 0, 0, 0, 1, 0, 2, 5, 8, 7, 4, 6, 9, 12, 8, 5, 3, 6, 2, 1, 0, 0], busiestHour: 15, streakDays: 12, unpricedModels: [], priceTableVersion: 'mock', computing: false,
+  estCostUsd: 11.46, daily: [2_100_000, 3_400_000, 0, 1_200_000, 5_600_000, 4_300_000, 3_800_000], weekTokens: 20_400_000, weekEstCostUsd: 61.8, streakDays: 12, unpricedModels: [], priceTableVersion: 'mock', computing: false,
   bySession: { 's-1': { tokens: 1_240_000, estCostUsd: 3.82, messages: 21 } },
 };
 const NAMES = ['api-server', 'dotfiles', 'claude-taskbar', 'pcb-notes', 'web-app', 'scratch'];
@@ -38,7 +38,7 @@ export async function installMock() {
   mockIPC(cmd => {
     if (cmd === 'get_snapshot') return snap;
     if (cmd === 'get_stats') return STATS;
-    if (cmd === 'get_card') return card === 'stats' ? { kind: 'stats', anchorX: 0, width: 300, height: 232 } : card == null ? null : { kind: 'agent', sessionId: snap.sessions[+card]?.id, anchorX: 0, width: 268, height: 200 };
+    if (cmd === 'get_card') return card === 'stats' ? { kind: 'stats', anchorX: 0, width: 300, height: 250 } : card == null ? null : { kind: 'agent', sessionId: snap.sessions[+card]?.id, anchorX: 0, width: 268, height: 200 };
     if (cmd === 'focus_session') return { ok: true, reason: null };
   }, { shouldMockEvents: true });
 }
