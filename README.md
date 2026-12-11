@@ -63,7 +63,7 @@ Stats are computed from your local transcripts in `~/.claude/projects`, de-dupli
 - Memory is WebView2-bound: about 65-90 MB private working set in normal use, with rare spikes to about 108 MB.
 - Toasts need Windows notifications to be on. The widget works without them.
 - The light taskbar theme is only partly verified.
-- Focus from a click is untested for the Claude desktop app's Code tab.
+- Sessions in the Claude desktop app's Code tab show up too; clicking focuses the app window, not the specific chat. Regular (non-Code) chats only count toward the usage meter.
 - Full-screen apps hide the widget; it comes back afterwards.
 - Single monitor only: the primary taskbar.
 - Sessions that were already running when the widget started appear on their next event, and can't be focused by click.
