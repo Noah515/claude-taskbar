@@ -155,15 +155,29 @@ mod sys {
 
 fn norm(p: &str) -> String { p.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase() }
 
+/// Claude Code's transcript folder name for a launch directory: every non-alphanumeric char becomes '-'.
+fn folder_key(p: &str) -> String {
+    p.trim_end_matches(['\\', '/']).chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect()
+}
+
+/// The folder a session was launched in, as its transcript folder key (`.claude/projects/<key>/<id>.jsonl`).
+fn launch_key(session_id: &str) -> Option<String> {
+    let file = format!("{session_id}.jsonl");
+    std::fs::read_dir(crate::stats::projects_root()).ok()?.flatten()
+        .find(|d| d.path().join(&file).is_file())
+        .map(|d| d.file_name().to_string_lossy().to_ascii_lowercase())
+}
+
 /// Click-time fallback for sessions whose window was never recorded (started before the widget):
-/// the one claude.exe whose working folder is `cwd`, then the window hosting it. Returns (window_pid, hwnd).
-/// shortcut: two sessions in the same folder are ambiguous and return None; match on more than cwd if that bites.
-pub fn find_window_for_cwd(cwd: &str) -> Option<(u32, isize)> {
-    let want = norm(cwd);
-    if want.is_empty() { return None; }
+/// the one claude.exe whose working folder is the session's launch folder (hook `cwd` follows `cd`, the
+/// process doesn't), else its current cwd; then the window hosting it. Returns (window_pid, hwnd).
+/// shortcut: two sessions launched in the same folder are ambiguous and return None; match on more if that bites.
+pub fn find_window_for_session(session_id: &str, cwd: &str) -> Option<(u32, isize)> {
+    let (want, key) = (norm(cwd), launch_key(session_id));
     let procs = sys::processes();
-    let mut hits = procs.iter().filter(|p| p.name.eq_ignore_ascii_case("claude.exe"))
-        .filter(|p| sys::process_cwd(p.pid).is_some_and(|c| norm(&c) == want));
+    let mut hits = procs.iter().filter(|p| p.name.eq_ignore_ascii_case("claude.exe")).filter(|p| {
+        sys::process_cwd(p.pid).is_some_and(|c| key.as_deref() == Some(folder_key(&c).as_str()) || (!want.is_empty() && norm(&c) == want))
+    });
     let p = hits.next()?;
     if hits.next().is_some() { return None; }
     if let Some((h, pid)) = sys::console_owner_of(p.pid) { return Some((pid, h)); }
@@ -256,10 +270,15 @@ mod tests {
 
 #[cfg(test)]
 mod live {
-    /// Manual check: CWD=<session folder> cargo test --lib live -- --ignored --nocapture
+    /// Manual check: SID=<session id> CWD=<current folder> cargo test --lib live -- --ignored --nocapture
     #[test] #[ignore]
-    fn finds_window_for_cwd() {
-        let cwd = std::env::var("CWD").unwrap_or_default();
-        println!("cwd={cwd} -> {:?}", super::find_window_for_cwd(&cwd));
+    fn finds_window_for_session() {
+        let (id, cwd) = (std::env::var("SID").unwrap_or_default(), std::env::var("CWD").unwrap_or_default());
+        println!("sid={id} cwd={cwd} -> {:?}", super::find_window_for_session(&id, &cwd));
+    }
+    #[test]
+    fn folder_key_matches_claude_code_naming() {
+        assert_eq!(super::folder_key(r"C:\Users\noahp\"), "c--users-noahp");
+        assert_eq!(super::folder_key(r"C:\Users\noahp\my.proj"), "c--users-noahp-my-proj");
     }
 }

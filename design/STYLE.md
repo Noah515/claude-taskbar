@@ -87,9 +87,9 @@ Driver: `max(fiveHour, sevenDay)` utilisation. Three steps, not a ramp: **step 1
 |---|---|---|
 | 0 | `#D8724A` | none |
 | 1 | `#DD5642` coral-red | colour only |
-| 2 | `#D84A42` red | + sweat drop left of the head (3 fps) |
+| 2 | `#D84A42` red | + sweat on the cheeks (3 fps) |
 | 3 | `#C8303A` deep red | + faster sweat (same strip at 7 fps) + a panting mouth |
-Applies to every Pip and mini, in every state including asleep, done and error; `stale` stays grey and gets no tint or sweat. The **sweat is the non-colour cue** (step 1 is colour only, but the meter number is already amber at 70% and the tint steps differ in luminance, 0.27 / 0.22 / 0.20 / 0.15). It is distinct from error (X eyes, orange) and never hides the amber "!" (the drop is on the left, the "!" and arm on the right); a waiting Pip is tinted but keeps its "!" and amber well.
+Applies to every Pip and mini, in every state including asleep, done and error; `stale` stays grey and gets no tint or sweat. The **sweat is the non-colour cue** (step 1 is colour only, but the meter number is already amber at 70% and the tint steps differ in luminance, 0.27 / 0.22 / 0.20 / 0.15). It is distinct from error (X eyes, orange) and never hides the amber "!" (the beads are on the cheeks inside the body, the "!" and arm outside it on the right); a waiting Pip is tinted but keeps its "!" and amber well.
 - **Method: generated tinted strips (palette swap of the base only), not a CSS filter or mask.** Files `sprites/tint/tint<1|2|3>-<state>.png` and `tint<n>-mini-<state>.png` replace the base strip; accessories, pack, flame and fx are separate layers and keep their colours (a CSS tint or hue-rotate would also recolour the cap, the pack and the amber "!"). Cost: 39 PNGs of a few hundred bytes each, no runtime filter, no extra compositing, no JS: switching step is changing one `--img` URL. Sweat: `overlay-sweat.png` (main, 4 frames) and `overlay-sweat-mini.png`; pant: `pant/pant-<state>.png`, baked per pose (main only; too small on minis). Contact sheet: `usage-tint-dark.png`, `usage-tint-light.png` (steps 0-3 x states, with cap or crown on).
 
 ## Hover card rows (context, burn, cache)

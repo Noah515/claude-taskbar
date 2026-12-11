@@ -173,7 +173,7 @@ fn local_offset_min() -> i32 {
 #[cfg(not(windows))]
 fn local_offset_min() -> i32 { 0 }
 
-fn projects_root() -> PathBuf {
+pub fn projects_root() -> PathBuf {
     PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(".claude").join("projects")
 }
 

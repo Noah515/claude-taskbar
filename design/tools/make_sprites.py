@@ -214,11 +214,15 @@ def build_S():
     return S
 
 
-def _drop(y):
-    m = Cv(24, 24); m.pix([(1, y), (0, y+1), (1, y+1), (0, y+2), (1, y+2)], DROP); return render(m, Cv(24, 24), 24, 24)
-def _mdrop(y):
-    m = Cv(14, 14); m.pix([(0, y), (0, y+1)], DROP); return render(m, Cv(14, 14), 14, 14)
-OV = {"overlay-sweat": (3, [_drop(y) for y in (4, 8, 12, 16)]), "overlay-sweat-mini": (3, [_mdrop(y) for y in (2, 4, 6, 8)])}
+# Sweat sits ON the face (cheek/forehead, inside the silhouette of every pose: rows 12-14 are body in all poses), outlined so it reads on orange or red.
+SWEAT_L = [[(7, 12)], [(7, 12), (7, 13)], [(7, 13), (7, 14)], [(7, 14)]]            # drip running down the left cheek
+SWEAT_R = [[(15, 13), (15, 14)], [(15, 14)], [], [(15, 12)]]                          # a slower bead on the right cheek
+def _drop(i):
+    m = Cv(24, 24); m.pix(SWEAT_L[i] + SWEAT_R[i], DROP); return render(m, Cv(24, 24), 24, 24)
+MS_L = [[(4, 7)], [(4, 7), (4, 8)], [(4, 8)], []]; MS_R = [[(9, 8)], [], [(9, 7)], [(9, 7), (9, 8)]]
+def _mdrop(i):  # 1 px beads, no outline (an outline would overwrite the 1 px eyes)
+    f = Cv(14, 14); f.pix(MS_L[i] + MS_R[i], DROP); return render(Cv(14, 14), f, 14, 14)
+OV = {"overlay-sweat": (3, [_drop(i) for i in range(4)]), "overlay-sweat-mini": (3, [_mdrop(i) for i in range(4)])}
 # ---- mini (14x14, 8x7 body, 2 frames) ----
 def mini(t=4, eyes="open", leg=True, arm=None, extra=None, fxl=None):
     if CUR: return acc_mini(CUR, t)

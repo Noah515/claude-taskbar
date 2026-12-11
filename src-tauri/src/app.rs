@@ -34,9 +34,11 @@ fn focus_session(s: State<Shared>, session_id: String) -> focus::FocusResult {
     // no recorded window (session predates the widget): find its claude.exe by working folder
     if w.is_none() {
         let cwd = s.last.lock().unwrap().as_ref().and_then(|snap| snap.sessions.iter().find(|x| x.id == session_id).map(|x| x.cwd.clone()));
-        w = cwd.and_then(|c| crate::hook_cli::find_window_for_cwd(&c)).map(|(pid, hwnd)| crate::model::WindowRef { pid, hwnd: hwnd as i64 });
+        w = cwd.and_then(|c| crate::hook_cli::find_window_for_session(&session_id, &c)).map(|(pid, hwnd)| crate::model::WindowRef { pid, hwnd: hwnd as i64 });
     }
-    focus::focus_session(w)
+    let r = focus::focus_session(w.clone());
+    log(&format!("click {session_id}: window={w:?} -> {r:?}"));
+    r
 }
 #[tauri::command]
 fn open_settings(app: tauri::AppHandle) { window::open_settings(&app) }
